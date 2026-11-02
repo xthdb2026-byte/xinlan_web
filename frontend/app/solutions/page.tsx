@@ -10,14 +10,14 @@ import PageHero from '@/components/common/PageHero';
 
 export const metadata: Metadata = {
   title: '解决方案',
-  description: '新蓝恒成行业定制化解决方案 — 政企车辆管理、物流运输安全等信息技术解决方案，助力企业数字化转型。',
-  keywords: ['解决方案', '政企车辆管理', '物流运输安全', '行业定制', '数字化转型'],
+  description: '新蓝恒成行业定制化解决方案 — 覆盖智慧交通、智慧教育、智能安防、企业网络、信创算力、人工智能等行业，助力企业数字化转型。',
+  keywords: ['解决方案', '智慧交通', '智慧教育', '智能安防', '企业网络', '信创算力', '人工智能', '数字化转型'],
   alternates: {
     canonical: 'https://xinlanhengcheng.com/solutions',
   },
   openGraph: {
     title: '解决方案 | 新蓝恒成',
-    description: '新蓝恒成行业定制化解决方案 — 政企车辆管理、物流运输安全等信息技术解决方案，助力企业数字化转型。',
+    description: '新蓝恒成行业定制化解决方案 — 覆盖智慧交通、智慧教育、智能安防、企业网络、信创算力、人工智能等行业，助力企业数字化转型。',
     type: 'website',
     url: 'https://xinlanhengcheng.com/solutions',
     locale: 'zh_CN',

@@ -267,7 +267,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
                   href="/contact"
                   className="inline-flex items-center justify-center gap-2 rounded-lg bg-brand px-7 py-3.5 text-base font-semibold text-white transition-all hover:bg-brand-600"
                 >
-                  合作咨询
+                  获取报价 · 合作咨询
                   <ArrowRight className="h-5 w-5" />
                 </Link>
                 <Link

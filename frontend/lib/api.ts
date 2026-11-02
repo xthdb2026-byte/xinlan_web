@@ -208,7 +208,8 @@ export async function trackProductView(slug: string, referrer?: string): Promise
 
 export async function getSolutions(industry?: string): Promise<SolutionItem[]> {
   const qs = industry ? `?industry=${encodeURIComponent(industry)}` : '';
-  return request<SolutionItem[]>(`/solutions${qs}`);
+  // 列表页每次进入均请求最新数据，避免开发环境 fetch 内存缓存长期滞留旧数据
+  return request<SolutionItem[]>(`/solutions${qs}`, { cache: 'no-store' });
 }
 
 export async function getSolutionBySlug(slug: string): Promise<SolutionDetail> {

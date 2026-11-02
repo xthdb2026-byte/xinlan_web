@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import { Suspense } from 'react';
+import { BadgeCheck } from 'lucide-react';
 import { getProducts, getProductCategories } from '@/lib/api';
 import ProductCard from '@/components/products/ProductCard';
 import ProductFilter from '@/components/products/ProductFilter';
@@ -64,7 +65,19 @@ export default async function ProductsPage({
       {/* 产品列表 */}
       <section className="section bg-ink-50">
         <div className="container-page">
-          {/* 筛选器 */}
+          {/* TODO: 生态伙伴资质表述为中性占位，待确认实际授权名称后替换 */}
+          <div className="mb-10 flex flex-col items-center gap-2 rounded-2xl bg-white px-6 py-4 text-center ring-1 ring-ink-100 sm:flex-row sm:justify-center sm:gap-3">
+            <span className="inline-flex items-center gap-2 text-base font-bold text-ink">
+              <BadgeCheck className="h-5 w-5 shrink-0 text-brand" />
+              华为生态合作伙伴
+            </span>
+            <span className="hidden h-4 w-px bg-ink-200 sm:block" aria-hidden="true" />
+            <span className="text-sm text-ink-500">
+              网络 · 算力 · 终端全线合作 ｜ 海康威视 · 科大讯飞 · 希沃 授权产品体系
+            </span>
+          </div>
+
+        {/* 筛选器 */}
           <Suspense fallback={<div className="mb-10 h-10 animate-pulse rounded-full bg-ink-100" />}>
             <ProductFilter categories={categories} total={products.length} />
           </Suspense>

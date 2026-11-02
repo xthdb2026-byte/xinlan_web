@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, BadgeCheck } from 'lucide-react';
 import { getFeaturedProducts } from '@/lib/api';
 import type { ProductItem } from '@/lib/types';
 
@@ -22,6 +22,11 @@ export default async function ProductPreview() {
           <div>
             <h2 className="section-title">产品与服务</h2>
             <p className="section-subtitle">安全可靠的技术产品与解决方案</p>
+            {/* TODO: 生态伙伴资质表述为中性占位，待确认实际授权名称后替换 */}
+            <p className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand">
+              <BadgeCheck className="h-4 w-4" />
+              华为生态合作伙伴
+            </p>
           </div>
           <Link
             href="/products"

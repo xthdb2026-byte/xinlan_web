@@ -34,8 +34,9 @@ export default function ProductCard({ product }: { product: ProductItem }) {
         <p className="mb-4 flex-1 text-sm leading-relaxed text-ink-500 line-clamp-2">
           {product.description}
         </p>
+        {/* 行动入口：卡片整体为 Link 指向详情页，此处以文字链接形态呈现「获取报价」，点击即进入详情页再联系 */}
         <span className="inline-flex items-center gap-1 text-sm font-semibold text-brand transition-colors group-hover:gap-2">
-          了解详情
+          获取报价
           <ArrowRight className="h-3.5 w-3.5 transition-all" />
         </span>
       </div>
