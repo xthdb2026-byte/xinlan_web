@@ -31,22 +31,12 @@ import type {
   ProductItem,
 } from '@/lib/types';
 import { DOCUMENT_ACCEPT, DOCUMENT_SIZE_LABEL, validateDocumentFile, formatFileSize } from '@/lib/upload';
+import {
+  PRODUCT_DOCUMENT_CATEGORY_OPTIONS,
+  documentCategoryLabel,
+} from '@/lib/productDocument';
 
 const PAGE_SIZE = 10;
-
-const CATEGORY_OPTIONS: { value: ProductDocumentCategory; label: string }[] = [
-  { value: 'whitepaper', label: '白皮书' },
-  { value: 'manual', label: '产品手册' },
-  { value: 'driver', label: '驱动' },
-  { value: 'sdk', label: 'SDK 开发包' },
-  { value: 'datasheet', label: '规格参数' },
-  { value: 'other', label: '其他资料' },
-];
-
-const CATEGORY_LABEL: Record<ProductDocumentCategory, string> = CATEGORY_OPTIONS.reduce(
-  (acc, item) => ({ ...acc, [item.value]: item.label }),
-  {} as Record<ProductDocumentCategory, string>,
-);
 
 interface DocForm {
   id?: number;
@@ -321,7 +311,7 @@ export default function AdminProductDocumentsPage() {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-ink-600">{productName(item)}</td>
-                    <td className="px-4 py-3 text-ink-600">{CATEGORY_LABEL[item.category] ?? item.category}</td>
+                    <td className="px-4 py-3 text-ink-600">{documentCategoryLabel(item.category)}</td>
                     <td className="px-4 py-3 text-ink-600">{item.version || '—'}</td>
                     <td className="px-4 py-3 text-ink-600">
                       {item.fileSize > 0 ? formatFileSize(item.fileSize) : '外链'}
@@ -482,7 +472,7 @@ export default function AdminProductDocumentsPage() {
                 className="w-full rounded-lg border border-ink-200 px-3 py-2 text-sm focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
                 disabled={saving}
               >
-                {CATEGORY_OPTIONS.map((opt) => (
+                {PRODUCT_DOCUMENT_CATEGORY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
                     {opt.label}
                   </option>

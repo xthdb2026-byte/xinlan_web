@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, ArrowLeft, MapPin, BadgeCheck } from 'lucide-
 import { getProductBySlug, getRelatedProducts } from '@/lib/api';
 import type { ProductDetail, ProductItem } from '@/lib/types';
 import ProductViewTracker from '@/components/ProductViewTracker';
+import ProductDocuments from '@/components/products/ProductDocuments';
 import { siteUrl } from '@/lib/site';
 
 interface PageProps {
@@ -331,6 +332,8 @@ export default async function ProductDetailPage({ params }: PageProps) {
               </div>
             </div>
           )}
+          {/* 资料下载：直接复用 getProductBySlug 返回的 data.documents，不额外请求 */}
+          <ProductDocuments documents={product.documents} />
         </div>
       </section>
 

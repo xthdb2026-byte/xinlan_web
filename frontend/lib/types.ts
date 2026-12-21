@@ -58,7 +58,23 @@ export interface ProductDetail extends ProductItem {
   publishedAt?: string | null;
   createdAt: string;
   updatedAt: string;
+  /** 公开接口附带：仅已发布资料，按 sortOrder 升序；无资料时为空数组 */
+  documents?: ProductDocumentPublic[];
 }
+
+/** 产品详情公开接口 data.documents 的元素（无下载计数等内部字段） */
+export interface ProductDocumentPublic {
+  id: number;
+  title: string;
+  fileName: string;
+  fileUrl: string;
+  fileType: string;
+  fileSize: number;
+  category: ProductDocumentCategory;
+  version?: string | null;
+  sortOrder: number;
+}
+
 
 // 后台产品分析数据
 export interface ProductAnalytics {
