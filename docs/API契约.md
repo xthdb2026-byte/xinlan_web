@@ -470,6 +470,8 @@ POST /api/auth/login
 
 #### G. Banner / 友情链接
 
+> 注：`/api/admin/friend-links` 目前**没有前端管理页面**（后台菜单入口已移除），站点底部链接使用 `/api/admin/footer/links`，两者数据不互通；该资源后续是否下线或并入 `FooterLink` 待产品决策（见执行清单 §12.4）。
+
 | # | 方法 路径 | 权限 | 请求 | 成功响应 | 主要错误 |
 |---|---|---|---|---|---|
 | 37 | GET `/banners` | 登录 | — | `{ items:[Banner] }`（含禁用） | 401 |
