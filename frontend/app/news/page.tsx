@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { Suspense } from 'react';
 import { getNewsList } from '@/lib/api';
 import type { PaginatedData, NewsItem } from '@/lib/types';

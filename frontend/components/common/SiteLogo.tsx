@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import {
   useEffect,
   useRef,

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ArrowRight, ShieldCheck, Cpu, Zap, Heart } from 'lucide-react';
 import { getPageConfig } from '@/lib/api';
 import HeroCarousel from '@/components/common/HeroCarousel';
@@ -142,7 +142,7 @@ export default async function Hero() {
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2 lg:gap-16">
             {/* 图片 */}
             <div className="relative aspect-video overflow-hidden rounded-2xl shadow-xl">
-              <Image
+              <SafeImage
                 src="/images/mockup_reception.png"
                 alt="新蓝恒成前台接待"
                 fill

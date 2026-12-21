@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ArrowRight } from 'lucide-react';
 import type { ProductItem } from '@/lib/types';
 
@@ -12,7 +12,7 @@ export default function ProductCard({ product }: { product: ProductItem }) {
       {/* 产品图 */}
       <div className="relative aspect-[4/3] overflow-hidden bg-ink-100">
         {product.coverImage && (
-          <Image
+          <SafeImage
             src={product.coverImage}
             alt={product.name}
             fill

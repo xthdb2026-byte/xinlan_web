@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ChevronRight, Calendar, Eye } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { getNewsBySlug, getNewsList } from '@/lib/api';
@@ -180,7 +180,7 @@ export default async function NewsDetailPage({ params }: PageProps) {
           <div className="container-page">
             <div className="mx-auto max-w-4xl">
               <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-ink-100">
-                <Image
+                <SafeImage
                   src={news.coverImage}
                   alt={news.title}
                   fill
@@ -228,7 +228,7 @@ export default async function NewsDetailPage({ params }: PageProps) {
                 >
                   <div className="relative aspect-[16/9] overflow-hidden bg-ink-100">
                     {item.coverImage && (
-                      <Image
+                      <SafeImage
                         src={item.coverImage}
                         alt={item.title}
                         fill

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import Link from 'next/link';
 import { ArrowRight, Target, Eye, Heart, Users, Award, Building2 } from 'lucide-react';
 import PageHero from '@/components/common/PageHero';
@@ -80,7 +80,7 @@ export default async function AboutPage() {
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-2 lg:gap-16">
             {/* 图片 */}
             <div className="relative aspect-[4/3] overflow-hidden rounded-2xl shadow-xl">
-              <Image
+              <SafeImage
                 src="/images/mockup_reception.png"
                 alt="新蓝恒成公司前台"
                 fill
@@ -167,7 +167,7 @@ export default async function AboutPage() {
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {/* Polo 文化衫 */}
             <div className="group relative aspect-square overflow-hidden rounded-2xl shadow-md">
-              <Image
+              <SafeImage
                 src="/images/mockup_polo.png"
                 alt="新蓝恒成团队文化衫"
                 fill
@@ -185,7 +185,7 @@ export default async function AboutPage() {
 
             {/* 工牌 */}
             <div className="group relative aspect-square overflow-hidden rounded-2xl shadow-md">
-              <Image
+              <SafeImage
                 src="/images/mockup_employee_id.png"
                 alt="新蓝恒成员工工牌"
                 fill
@@ -203,7 +203,7 @@ export default async function AboutPage() {
 
             {/* 手提袋 */}
             <div className="group relative aspect-square overflow-hidden rounded-2xl shadow-md sm:col-span-2 lg:col-span-1">
-              <Image
+              <SafeImage
                 src="/images/mockup_tote_bag.png"
                 alt="新蓝恒成品牌周边"
                 fill

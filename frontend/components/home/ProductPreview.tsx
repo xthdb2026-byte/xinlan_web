@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ArrowRight, BadgeCheck } from 'lucide-react';
 import { getFeaturedProducts } from '@/lib/api';
 import type { ProductItem } from '@/lib/types';
@@ -57,7 +57,7 @@ export default async function ProductPreview() {
                 {/* 产品图 */}
                 <div className="relative aspect-[4/3] overflow-hidden bg-ink-100">
                   {product.coverImage && (
-                    <Image
+                    <SafeImage
                       src={product.coverImage}
                       alt={product.name}
                       fill

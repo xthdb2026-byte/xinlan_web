@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import {
   KeyRound,
   ShieldCheck,
@@ -470,7 +470,7 @@ export default function AdminSecurityPage() {
             </p>
             <div className="flex flex-col items-center gap-3 sm:flex-row sm:items-start">
               <div className="rounded-lg bg-white p-2 ring-1 ring-ink-100">
-                <Image
+                <SafeImage
                   src={setup.qrDataUrl}
                   alt="双因素认证二维码"
                   width={160}

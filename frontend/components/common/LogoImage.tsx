@@ -1,6 +1,7 @@
 'use client';
 
-import Image, { type ImageProps } from 'next/image';
+import type { ImageProps } from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { useRef, useEffect, useCallback } from 'react';
 
 type LogoLocation = 'navbar-desktop' | 'navbar-mobile' | 'footer' | 'hero' | 'print' | 'other';
@@ -61,7 +62,7 @@ export default function LogoImage({
   );
 
   return (
-    <Image
+    <SafeImage
       {...rest}
       src={src}
       alt={alt}

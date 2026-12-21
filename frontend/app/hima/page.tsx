@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import Link from 'next/link';
 import { ArrowRight, BadgeCheck, MapPin, Sparkles } from 'lucide-react';
 import { getProducts, getProductBySlug } from '@/lib/api';
@@ -202,7 +202,7 @@ export default async function HimaPage() {
                   {/* 车型图 */}
                   <Link href={`/products/${car.slug}`} className="relative block aspect-[4/3] overflow-hidden bg-ink-100">
                     {car.coverImage && (
-                      <Image
+                      <SafeImage
                         src={car.coverImage}
                         alt={car.name}
                         fill
@@ -311,7 +311,7 @@ export default async function HimaPage() {
                 className="group flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-ink-100 transition-all hover:-translate-y-1 hover:shadow-lg"
               >
                 <div className="relative aspect-[4/3] overflow-hidden bg-ink-50">
-                  <Image
+                  <SafeImage
                     src={a.image}
                     alt={a.title}
                     fill

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ArrowRight, Calendar, Eye } from 'lucide-react';
 import type { NewsItem } from '@/lib/types';
 
@@ -25,7 +25,7 @@ export default function NewsCard({ news }: { news: NewsItem }) {
       {/* 封面图 */}
       <div className="relative aspect-[16/9] overflow-hidden bg-ink-100 sm:aspect-square sm:w-64 sm:flex-shrink-0">
         {news.coverImage && (
-          <Image
+          <SafeImage
             src={news.coverImage}
             alt={news.title}
             fill

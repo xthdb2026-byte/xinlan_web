@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Trash2, Copy, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { getMediaList, uploadMedia, deleteMedia, getMediaUrl } from '@/lib/api';
@@ -178,7 +178,7 @@ export default function AdminMediaPage() {
                   onClick={() => handleCopyUrl(item)}
                   title="点击复制图片 URL"
                 >
-                  <Image
+                  <SafeImage
                     src={getMediaUrl(item.url)}
                     alt={item.filename}
                     fill

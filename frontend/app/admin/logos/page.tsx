@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Upload,
@@ -239,7 +239,7 @@ export default function AdminLogoPage() {
           <div className="flex items-center gap-3 rounded-lg bg-white p-4 shadow-sm ring-1 ring-ink-100">
             <div className="relative h-12 w-12">
               {currentLogo?.url ? (
-                <Image
+                <SafeImage
                   src={getMediaUrl(currentLogo.url)}
                   alt="Current Logo"
                   fill
@@ -247,7 +247,7 @@ export default function AdminLogoPage() {
                   unoptimized
                 />
               ) : (
-                <Image
+                <SafeImage
                   src="/icon.svg"
                   alt="Default Logo"
                   fill
@@ -408,7 +408,7 @@ export default function AdminLogoPage() {
                 >
                   {/* 预览图 */}
                   <div className="relative aspect-square cursor-pointer overflow-hidden bg-white p-2">
-                    <Image
+                    <SafeImage
                       src={getMediaUrl(logo.url)}
                       alt={logo.filename}
                       fill
@@ -537,7 +537,7 @@ export default function AdminLogoPage() {
             {/* 大图预览 */}
             <div className="my-6 flex items-center justify-center rounded-lg bg-ink-50 p-8">
               <div className="relative h-40 w-40">
-                <Image
+                <SafeImage
                   src={getMediaUrl(previewLogo.url)}
                   alt={previewLogo.filename}
                   fill
@@ -552,7 +552,7 @@ export default function AdminLogoPage() {
               <p className="mb-3 text-xs font-medium text-ink-500">网站顶部效果预览</p>
               <div className="flex items-center gap-3">
                 <div className="relative h-10 w-10 flex-shrink-0">
-                  <Image
+                  <SafeImage
                     src={getMediaUrl(previewLogo.url)}
                     alt=""
                     fill

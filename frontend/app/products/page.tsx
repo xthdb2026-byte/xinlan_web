@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { Suspense } from 'react';
 import { BadgeCheck } from 'lucide-react';
 import { getProducts, getProductCategories } from '@/lib/api';

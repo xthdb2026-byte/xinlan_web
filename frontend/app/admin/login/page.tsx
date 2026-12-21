@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { LogIn, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { getCurrentUser } from '@/lib/api';
@@ -188,7 +188,7 @@ export default function AdminLoginPage() {
               title="点击进入管理后台（需已登录）"
             >
               <div className="relative h-14 w-full sm:h-20">
-                <Image
+                <SafeImage
                   src="/images/logos/logo_horizontal.png"
                   alt="新蓝恒成 · 企业标识"
                   fill

@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, ArrowLeft, MapPin, BadgeCheck } from 'lucide-react';
 import { getProductBySlug, getRelatedProducts } from '@/lib/api';
@@ -167,7 +167,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
             {/* 产品图 */}
             <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-ink-100 shadow-lg">
               {product.coverImage && (
-                <Image
+                <SafeImage
                   src={product.coverImage}
                   alt={product.name}
                   fill
@@ -319,7 +319,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {images.map((img, i) => (
                   <div key={i} className="relative aspect-video overflow-hidden rounded-xl bg-ink-100">
-                    <Image
+                    <SafeImage
                       src={img}
                       alt={`${product.name} - ${i + 1}`}
                       fill
@@ -348,7 +348,7 @@ export default async function ProductDetailPage({ params }: PageProps) {
                 >
                   <div className="relative aspect-[4/3] overflow-hidden bg-ink-100">
                     {rp.coverImage && (
-                      <Image
+                      <SafeImage
                         src={rp.coverImage}
                         alt={rp.name}
                         fill

@@ -1,4 +1,4 @@
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { getPageConfig } from '@/lib/api';
 import HeroCarousel from './HeroCarousel';
 
@@ -52,7 +52,7 @@ export default async function PageHero({
       {images.length > 1 ? (
         <HeroCarousel images={images} alt={finalAlt} links={links} />
       ) : (
-        <Image
+        <SafeImage
           src={finalImage}
           alt={finalAlt}
           fill

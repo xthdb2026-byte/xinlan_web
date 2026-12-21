@@ -4,7 +4,9 @@ const nextConfig = {
   // 生产构建输出 standalone 模式，生成最小化独立运行包
   output: 'standalone',
   images: {
-    formats: ['image/avif', 'image/webp'],
+    // 仅保留 WebP：AVIF 解码路径在 14.x 存在未修复的图片优化器 RCE（修复需 next 16），
+    // 去掉后图片仍以 WebP 输出，视觉无差异。
+    formats: ['image/webp'],
     remotePatterns: [
       {
         protocol: 'https',
@@ -25,10 +27,10 @@ const nextConfig = {
         pathname: '/**',
       },
     ],
-    // 产品图为本地生成的 SVG 插画，需允许 SVG 通过 next/image 渲染
-    dangerouslyAllowSVG: true,
-    contentDispositionType: 'inline',
-    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
+    // SVG 不再经过图片优化器：所有 <Image> 由 components/common/SafeImage 包装，
+    // 遇到 .svg / data:image/svg+xml 自动 unoptimized 直出静态路径，
+    // 因此这里关闭 dangerouslyAllowSVG，收缩优化器的攻击面。
+    dangerouslyAllowSVG: false,
   },
   // 生产环境压缩
   poweredByHeader: false,

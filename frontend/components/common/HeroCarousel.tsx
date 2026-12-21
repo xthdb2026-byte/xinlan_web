@@ -1,6 +1,6 @@
 'use client';
 
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
@@ -66,7 +66,7 @@ export default function HeroCarousel({
           isActive ? 'z-[1] opacity-100' : 'pointer-events-none z-0 opacity-0'
         }`;
         const img = (
-          <Image
+          <SafeImage
             src={src}
             alt={isActive ? alt : ''}
             fill

@@ -1,7 +1,7 @@
 'use client';
 
 import { ReactNode, InputHTMLAttributes, TextareaHTMLAttributes, SelectHTMLAttributes, useState } from 'react';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ImagePlus, X, Link2 } from 'lucide-react';
 import MediaPicker from './MediaPicker';
 import { getMediaUrl } from '@/lib/api';
@@ -270,7 +270,7 @@ export function FieldImagePicker({
           {value ? (
             <div className="relative inline-block">
               <div className="relative h-28 w-28 overflow-hidden rounded-lg border border-ink-200">
-                <Image
+                <SafeImage
                   src={getMediaUrl(value)}
                   alt="预览"
                   fill

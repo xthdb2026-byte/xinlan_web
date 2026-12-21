@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { Upload, Loader2, Check } from 'lucide-react';
 import Modal from './Modal';
 import { getMediaList, uploadMedia, getMediaUrl } from '@/lib/api';
@@ -219,7 +219,7 @@ export default function MediaPicker({ open, multiple = false, onClose, onSelect 
                   }`}
                 >
                   <div className="relative aspect-square overflow-hidden bg-ink-100">
-                    <Image
+                    <SafeImage
                       src={getMediaUrl(item.url)}
                       alt={item.filename}
                       fill

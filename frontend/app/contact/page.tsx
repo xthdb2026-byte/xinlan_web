@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { MapPin, Phone, Mail, Clock, MessageSquare } from 'lucide-react';
 import ContactForm from '@/components/contact/ContactForm';
 import PageHero from '@/components/common/PageHero';

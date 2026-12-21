@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ArrowRight, Calendar, Tag } from 'lucide-react';
 import { getLatestNews } from '@/lib/api';
 import type { NewsItem } from '@/lib/types';
@@ -57,7 +57,7 @@ export default async function NewsPreview() {
                 {/* 封面图 */}
                 {item.coverImage && (
                   <Link href={`/news/${item.slug}`} className="relative aspect-video overflow-hidden">
-                    <Image
+                    <SafeImage
                       src={item.coverImage}
                       alt={item.title}
                       fill

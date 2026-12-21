@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
+import SafeImage from '@/components/common/SafeImage';
 import { ArrowRight, ChevronRight } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { getSolutions, getSolutionBySlug } from '@/lib/api';
@@ -82,7 +82,7 @@ export default async function SolutionDetailPage({ params }: PageProps) {
             {/* 封面图 */}
             <div className="relative aspect-[16/9] overflow-hidden rounded-2xl bg-ink-100">
               {solution.coverImage && (
-                <Image
+                <SafeImage
                   src={solution.coverImage}
                   alt={solution.title}
                   fill
