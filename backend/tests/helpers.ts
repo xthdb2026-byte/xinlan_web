@@ -16,6 +16,16 @@ export function adminHeader() {
   return { Authorization: `Bearer ${adminToken()}` };
 }
 
+/** 非管理员请求头（editor 角色） */
+export function editorHeader() {
+  return { Authorization: `Bearer ${editorToken()}` };
+}
+
+/** 为真实存在的用户签发令牌（2FA/登录锁定等用例需要与库中用户 id 对应） */
+export function userHeader(user: { id: number; username: string; role: string }) {
+  return { Authorization: `Bearer ${signToken(user)}` };
+}
+
 /** 清空产品相关表（浏览明细先于产品删除，避免外键约束） */
 export async function cleanProducts() {
   await prisma.productView.deleteMany();

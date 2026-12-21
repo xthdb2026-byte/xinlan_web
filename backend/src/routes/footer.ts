@@ -31,6 +31,37 @@ async function writeAuditLog(
   }
 }
 
+// ==================== extras 兼容处理 ====================
+// 历史数据/前端可能传 JSON 字符串，管理端保存则用对象。读时统一解析为对象，写时统一序列化为字符串。
+
+/** 对外输出：JSON 字符串解析为对象；解析失败保留原值（避免历史脏数据导致 500） */
+function parseExtrasForOutput(value: unknown): unknown {
+  if (value == null) return null;
+  if (typeof value !== 'string') return value;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = JSON.parse(trimmed);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : value;
+  } catch {
+    return value;
+  }
+}
+
+/** 入库：对象与合法 JSON 字符串都统一存为紧凑 JSON 字符串 */
+function serializeExtras(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value !== 'string') return JSON.stringify(value);
+  if (!value.trim()) return null;
+  return JSON.stringify(JSON.parse(value));
+}
+
+function normalizeContact<T extends { extras: string | null }>(
+  contact: T,
+): Omit<T, 'extras'> & { extras: unknown } {
+  return { ...contact, extras: parseExtrasForOutput(contact.extras) };
+}
+
 // ==================== 公开接口：GET /api/footer ====================
 router.get('/', async (_req, res, next) => {
   try {
@@ -42,13 +73,15 @@ router.get('/', async (_req, res, next) => {
       }),
     ]);
     success(res, {
-      contact: contact ?? {
-        companyName: '湖南新蓝恒成信息技术有限公司',
-        address: '湖南省长沙市岳麓区',
-        phone: '0731-XXXX-XXXX',
-        email: 'contact@xinlanhengcheng.com',
-        copyrightText: '湖南新蓝恒成信息技术有限公司 版权所有',
-      },
+      contact: contact
+        ? normalizeContact(contact)
+        : {
+            companyName: '湖南新蓝恒成信息技术有限公司',
+            address: '湖南省长沙市岳麓区',
+            phone: '0731-XXXX-XXXX',
+            email: 'contact@xinlanhengcheng.com',
+            copyrightText: '湖南新蓝恒成信息技术有限公司 版权所有',
+          },
       links: links.map((l) => ({
         id: l.id,
         group: l.group,
@@ -67,13 +100,31 @@ router.get('/', async (_req, res, next) => {
 
 // ==================== 管理接口 ====================
 
+const extrasSchema = z
+  .union([z.record(z.unknown()), z.string(), z.null()])
+  .optional()
+  .superRefine((value, ctx) => {
+    if (typeof value !== 'string' || value.trim() === '') return;
+    try {
+      const parsed = JSON.parse(value);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'extras 必须是 JSON 对象或对象形式的 JSON 字符串',
+        });
+      }
+    } catch {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'extras 字符串不是合法 JSON' });
+    }
+  });
+
 const contactSchema = z.object({
   companyName: z.string().min(1).max(100),
   address: z.string().min(1).max(200),
   phone: z.string().min(1).max(50),
   email: z.string().email().max(100),
   copyrightText: z.string().min(1).max(200),
-  extras: z.record(z.unknown()).optional().nullable(),
+  extras: extrasSchema,
 });
 
 // PUT /api/admin/footer/contact — 更新（单例 upsert）
@@ -81,14 +132,15 @@ adminRouter.put('/contact', adminOnly, async (req, res, next) => {
   const operator = getOperator(req);
   try {
     const parsed = contactSchema.parse(req.body);
+    const extras = serializeExtras(parsed.extras);
     const contact = await prisma.footerContact.upsert({
       where: { version: 1 },
-      create: { version: 1, ...parsed, extras: parsed.extras ? JSON.stringify(parsed.extras) : null },
-      update: { ...parsed, extras: parsed.extras ? JSON.stringify(parsed.extras) : null },
+      create: { version: 1, ...parsed, extras },
+      update: { ...parsed, extras },
     });
-    await writeAuditLog('update', 'footer_contact', 1, JSON.stringify(parsed), operator);
+    await writeAuditLog('update', 'footer_contact', 1, JSON.stringify({ ...parsed, extras }), operator);
     logger.info(`[Admin][Footer] contact updated, by ${operator}`);
-    success(res, contact, 200);
+    success(res, normalizeContact(contact), 200);
   } catch (err) {
     if (err instanceof z.ZodError) {
       return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');

@@ -210,9 +210,22 @@ router.post('/logout', (req, res) => {
 });
 
 // ==================== GET /api/auth/me 当前用户 ====================
-router.get('/me', authMiddleware, (req, res) => {
-  logger.debug(`[Auth] Get current user - userId=${req.user?.id ?? '-'}, username=${req.user?.username ?? '-'}`);
-  success(res, { user: req.user });
+// 注意：twoFactorEnabled 必须实时读库而不是从 JWT 取，否则启用/关闭 2FA 后要等重新登录才生效，
+// 前端 2FA 设置页依赖该字段名。
+router.get('/me', authMiddleware, async (req, res, next) => {
+  if (!req.user) return fail(res, '未登录', 401, 'UNAUTHORIZED');
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.user.id },
+      select: { id: true, username: true, role: true, twoFactorEnabled: true },
+    });
+    if (!user) return fail(res, '用户不存在', 401, 'UNAUTHORIZED');
+    logger.debug(`[Auth] Get current user - userId=${user.id}, username=${user.username}`);
+    success(res, { user });
+  } catch (err) {
+    logger.error(`[Auth] Get current user error - ${err instanceof Error ? err.message : String(err)}`);
+    next(err);
+  }
 });
 
 // ============ 2FA 双因素认证（可选增强）============
