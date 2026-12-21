@@ -10,11 +10,17 @@ import { success, fail, paginate } from '../utils/response';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import { validatePasswordPolicy } from '../lib/passwordPolicy';
 import {
-  globalLimiter,
-  loginRateLimiter,
+  globalRateLimitStore,
+  loginRateLimitStore,
   buildLoginRateLimitKey,
+  countStoreKeys,
+  listStoreKeys,
   isLoopbackIp,
   secondsUntil,
+  GLOBAL_WINDOW_MS,
+  GLOBAL_MAX,
+  LOGIN_WINDOW_MS,
+  LOGIN_MAX,
 } from '../middleware/rateLimit';
 import logger from '../utils/logger';
 import { sendMailTo } from '../utils/mailer';
@@ -1580,24 +1586,22 @@ const rateLimitResetSchema = z.object({
 });
 
 router.get('/rate-limit/status', async (req, res) => {
-  const globalStore = (globalLimiter as any).store;
-  const loginStore = (loginRateLimiter as any).store;
-  const globalKeys = globalStore && typeof globalStore.keys === 'function' ? (await globalStore.keys()) ?? [] : null;
-  const loginKeys = loginStore && typeof loginStore.keys === 'function' ? (await loginStore.keys()) ?? [] : null;
+  // 配置直接取自 rateLimit.ts 导出的常量（与实际 limiter 构造参数同源），
+  // 命中 key 数从 limiter 的 store 实时统计，保证状态页读数与实际生效策略一致。
   success(res, {
     config: {
       global: {
-        windowMs: (globalLimiter as any).windowMs ?? null,
-        max: (globalLimiter as any).max ?? null,
+        windowMs: GLOBAL_WINDOW_MS,
+        max: GLOBAL_MAX,
       },
       login: {
-        windowMs: (loginRateLimiter as any).windowMs ?? null,
-        max: (loginRateLimiter as any).max ?? null,
+        windowMs: LOGIN_WINDOW_MS,
+        max: LOGIN_MAX,
       },
     },
     counts: {
-      globalDistinctKeys: Array.isArray(globalKeys) ? globalKeys.length : null,
-      loginDistinctKeys: Array.isArray(loginKeys) ? loginKeys.length : null,
+      globalDistinctKeys: countStoreKeys(globalRateLimitStore),
+      loginDistinctKeys: countStoreKeys(loginRateLimitStore),
     },
     client: {
       ip: req.ip ?? null,
@@ -1630,72 +1634,57 @@ router.post('/rate-limit/reset', adminOnly, async (req, res, next) => {
 
     // --- (A) login scope 清除 ---
     if (scope === 'login_all' || scope === 'all') {
-      const store = (loginRateLimiter as any).store;
-      if (store && typeof store.resetAll === 'function') {
-        await store.resetAll();
-      } else if (store && typeof store.resetKey === 'function') {
-        // 老版 store 无 resetAll：退化为按 keys 遍历
-        const keys = typeof store.keys === 'function' ? (await store.keys()) ?? [] : [];
-        for (const k of keys) await store.resetKey(k);
-      }
+      await loginRateLimitStore.resetAll();
       cleared.push('login_all');
     } else if (scope === 'login_by_ip') {
       if (!ip) return fail(res, 'login_by_ip 需要提供 ip 参数', 400, 'VALIDATION_ERROR');
-      const store = (loginRateLimiter as any).store;
-      if (store && typeof store.resetKey === 'function') {
-        if (username) {
-          // 精确按 "ip + username" 单独清理：共享出口下同事登录计数不受影响
-          await store.resetKey(buildLoginRateLimitKey(ip, username));
-          cleared.push(`login_by_ip:user=${username}@${ip}`);
-        } else {
-          // 模糊清理该 IP 下所有用户名：取所有 keys 过滤前缀=`${ip}|`
-          const keys = typeof store.keys === 'function' ? (await store.keys()) ?? [] : [];
-          const prefix = `${ip}|`;
-          let count = 0;
-          for (const k of keys) {
-            if (k === ip || k.startsWith(prefix)) {
-              await store.resetKey(k);
-              count += 1;
-            }
+      if (username) {
+        // 精确按 "ip + username" 单独清理：共享出口下同事登录计数不受影响
+        await loginRateLimitStore.resetKey(buildLoginRateLimitKey(ip, username));
+        cleared.push(`login_by_ip:user=${username}@${ip}`);
+      } else {
+        // 模糊清理该 IP 下所有用户名：取所有 keys 过滤前缀=`${ip}|`
+        const prefix = `${ip}|`;
+        let count = 0;
+        for (const k of listStoreKeys(loginRateLimitStore)) {
+          if (k === ip || k.startsWith(prefix)) {
+            await loginRateLimitStore.resetKey(k);
+            count += 1;
           }
-          cleared.push(`login_by_ip:*@${ip}, clearedCount=${count}`);
         }
+        cleared.push(`login_by_ip:*@${ip}, clearedCount=${count}`);
       }
     }
 
     // --- (B) global scope 清除 ---
     if (scope === 'global_all' || scope === 'all') {
-      const store = (globalLimiter as any).store;
-      if (store && typeof store.resetAll === 'function') {
-        await store.resetAll();
-      } else if (store && typeof store.resetKey === 'function') {
-        const keys = typeof store.keys === 'function' ? (await store.keys()) ?? [] : [];
-        for (const k of keys) await store.resetKey(k);
-      }
+      await globalRateLimitStore.resetAll();
       cleared.push('global_all');
     } else if (scope === 'global_by_ip') {
       if (!ip) return fail(res, 'global_by_ip 需要提供 ip 参数', 400, 'VALIDATION_ERROR');
-      const store = (globalLimiter as any).store;
-      if (store && typeof store.resetKey === 'function') {
-        await store.resetKey(ip);
-        cleared.push(`global_by_ip:${ip}`);
-      }
+      await globalRateLimitStore.resetKey(ip);
+      cleared.push(`global_by_ip:${ip}`);
     }
 
     logger.warn(
       `[Admin][RateLimit:Reset] scope=${scope} ip=${ip ?? '-'} username=${username ?? '-'} ` +
       `cleared=[${cleared.join('|')}] by ${operator}`,
     );
+    // 回传当前操作者自身 "IP+用户名" 的登录限流剩余时间：
+    // 直接从 loginRateLimitStore 读取，反映本次清理后的真实状态
+    const loginKey = buildLoginRateLimitKey(req.ip || '', req.user?.username || undefined);
+    const loginInfo = await loginRateLimitStore.get(loginKey);
+    const loginResetMs = loginInfo?.resetTime
+      ? new Date(loginInfo.resetTime).getTime() - Date.now()
+      : 0;
     success(res, {
       ok: true,
       scope,
       cleared,
-      // 立即回传 reset 后用户该 IP 的状态（secondsUntil > 0 说明仍有限时剩余）
       client: {
         ip: req.ip ?? null,
-        loginCountdownSeconds: secondsUntil(
-          (req as any).rateLimit?.resetTime ? (req as any).rateLimit.resetTime.getTime() - Date.now() : 0,
-        ),
+        loginHits: loginInfo?.totalHits ?? 0,
+        loginCountdownSeconds: secondsUntil(loginResetMs),
       },
     });
   } catch (err) {

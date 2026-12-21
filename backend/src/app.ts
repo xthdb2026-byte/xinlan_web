@@ -1,11 +1,12 @@
+// 必须最先导入：加载 .env 并校验 JWT_SECRET（缺失/过弱时直接退出）
+import './config/env';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
-import rateLimit from 'express-rate-limit';
-import dotenv from 'dotenv';
 import { notFound, errorHandler } from './middleware/error';
+import { globalLimiter } from './middleware/rateLimit';
 import logger from './utils/logger';
 import { prisma } from './lib/prisma';
 import newsRoutes from './routes/news';
@@ -21,8 +22,6 @@ import logoRoutes, { adminLogoRouter } from './routes/logo';
 import footerRoutes, { adminFooterRouter } from './routes/footer';
 import bannerRoutes from './routes/banners';
 import pageConfigRoutes from './routes/pageConfigs';
-
-dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT ?? 3001;
@@ -47,18 +46,10 @@ app.use(
   }),
 );
 
-// 全局限流
-const limiter = rateLimit({
-  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS ?? 900000),
-  max: Number(process.env.RATE_LIMIT_MAX ?? 100),
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    code: 'RATE_LIMIT_EXCEEDED',
-    message: '请求过于频繁，请稍后再试',
-  },
-});
-app.use('/api', limiter);
+// 全局限流：统一使用 middleware/rateLimit.ts 中的 globalLimiter 实例，
+// 避免出现第二套 limiter 导致后台限流状态页读数与实际生效策略不一致。
+// 登录接口由该 limiter 的 skip 规则排除，单独走 routes/auth.ts 挂载的 loginRateLimiter。
+app.use('/api', globalLimiter);
 
 // ==================== 静态文件服务 ====================
 app.use('/uploads', express.static('uploads'));

@@ -7,7 +7,9 @@
 process.env.DATABASE_URL = 'file:./test.db';
 // 放宽全局限流，避免批量用例触发 429
 process.env.RATE_LIMIT_MAX = '100000';
-// 固定 JWT 密钥，保证 signToken 与 authMiddleware 一致
-process.env.JWT_SECRET = 'test-jwt-secret';
+// 登录专属限流收紧到 3 次，便于用例验证挂载是否生效（无其他用例调用登录接口）
+process.env.LOGIN_RATE_LIMIT_MAX = '3';
+// 固定 JWT 密钥（≥32 位，满足启动校验），保证 signToken 与 authMiddleware 一致
+process.env.JWT_SECRET = 'test-jwt-secret-0123456789abcdef0123456789abcdef';
 // 关闭请求日志噪音
 process.env.NODE_ENV = 'test';

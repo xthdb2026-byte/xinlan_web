@@ -1,4 +1,4 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { MemoryStore } from 'express-rate-limit';
 import type { Request, Response, NextFunction } from 'express';
 import logger from '../utils/logger';
 
@@ -41,15 +41,22 @@ export const GLOBAL_MAX = Number(process.env.RATE_LIMIT_MAX ?? 600);
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export const LOGIN_MAX = Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 120);
 
+// express-rate-limit v7 的中间件不再暴露 store 属性，这里显式创建并导出，
+// 供后台状态页统计命中量、按 key 清理限流记录（否则读到的永远是 undefined）。
+export const globalRateLimitStore = new MemoryStore();
+export const loginRateLimitStore = new MemoryStore();
+
 // ---------- (A) 全局限流：对除登录接口外的所有 /api/* 生效 ----------
 export const globalLimiter = rateLimit({
+  store: globalRateLimitStore,
   windowMs: GLOBAL_WINDOW_MS,
   limit: GLOBAL_MAX,
   standardHeaders: true,
   legacyHeaders: false,
   skip: (req: Request) => {
     // ① 登录接口走 authLimiter，排除全局，避免两层叠加"正常登录也被 429"
-    if (req.path === '/api/auth/login' || req.url === '/api/auth/login') return true;
+    //    注意：globalLimiter 挂载在 '/api' 上，req.path 已去掉前缀，必须用 originalUrl 判断
+    if (req.originalUrl.split('?')[0] === '/api/auth/login') return true;
     // ② 本机/内网 IP：默认跳过全局（仅限登录专属才限流），避免开发/运维调试被误伤
     if (isLoopbackIp(req.ip)) return true;
     return false;
@@ -81,6 +88,7 @@ export const globalLimiter = rateLimit({
 
 // ---------- (B) 登录接口专属限流：仅对 POST /api/auth/login 生效 ----------
 export const loginRateLimiter = rateLimit({
+  store: loginRateLimitStore,
   windowMs: LOGIN_WINDOW_MS,
   limit: LOGIN_MAX,
   standardHeaders: true,
@@ -130,4 +138,17 @@ export function buildLoginRateLimitKey(ip: string, username?: string): string {
   const safeIp = ip || 'unknown';
   if (!username) return safeIp;
   return `${safeIp}|${username.trim().toLowerCase()}`;
+}
+
+/**
+ * 统计 MemoryStore 当前已记录的限流 key 数量，供后台状态页展示真实读数。
+ * current 与 previous 中的 key 互不重复（命中时从 previous 迁移到 current）。
+ */
+export function countStoreKeys(store: MemoryStore): number {
+  return store.current.size + store.previous.size;
+}
+
+/** 列出 MemoryStore 中全部限流 key（用于按 IP/用户名批量清理） */
+export function listStoreKeys(store: MemoryStore): string[] {
+  return [...store.previous.keys(), ...store.current.keys()];
 }

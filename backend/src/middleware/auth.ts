@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { fail } from '../utils/response';
 import logger from '../utils/logger';
+import { JWT_SECRET, JWT_EXPIRES_IN } from '../config/env';
 
 export interface AuthUser {
   id: number;
@@ -10,15 +11,14 @@ export interface AuthUser {
 }
 
 declare global {
+  // Express 类型扩展只能通过 namespace 合并实现
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
       user?: AuthUser;
     }
   }
 }
-
-const JWT_SECRET = process.env.JWT_SECRET ?? 'xinlan-hengcheng-jwt-secret-2026';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN ?? '7d';
 
 export function signToken(user: AuthUser): string {
   return jwt.sign(

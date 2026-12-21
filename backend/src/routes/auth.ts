@@ -15,9 +15,10 @@ import { validatePasswordPolicy, generateStrongPassword } from '../lib/passwordP
 
 const router = Router();
 
-// ==================== 防暴力：全局 rate limit（已在 app.ts 启用，此处再加登录口专属更严的计数）
-// 用户级限流：5 次 / 15 分钟 / IP（独立于锁定策略，属于第二层防护）
-// （实际通过 authMiddleware 外部的 express-rate-limit 做；此处内部逻辑走 checkLockStatus + 日志记录）
+// ==================== 防暴力：登录口专属限流 ====================
+// 全局 limiter（app.ts）已排除 /api/auth/login；此处挂载 middleware/rateLimit.ts 的
+// loginRateLimiter（维度=IP+用户名，15min/LOGIN_RATE_LIMIT_MAX），与后台状态页读数同源。
+// 账户级锁定仍由 checkLockStatus + 登录日志负责，二者构成多层防护。
 
 const loginSchema = z.object({
   username: z.string().min(1, '用户名不能为空').max(64, '用户名过长'),
@@ -37,7 +38,7 @@ async function constantTimeJitter(baseMs = 500, jitterMs = 80) {
 }
 
 // ==================== POST /api/auth/login 登录 ====================
-router.post('/login', async (req, res, next) => {
+router.post('/login', loginRateLimiter, async (req, res, next) => {
   const ip = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim()
     ?? req.ip
     ?? req.socket.remoteAddress
@@ -163,11 +164,9 @@ router.post('/login', async (req, res, next) => {
     //    即便登录成功也会因为累积的 used 计数很快逼近 120 次阈值被 LOGIN_RATE_LIMIT_EXCEEDED 误伤。
     //    store.resetKey 失败时静默（不影响登录响应，毕竟只属于体验优化）
     try {
-      const key = buildLoginRateLimitKey(ip, username);
-      const store = (loginRateLimiter as any).store;
-      if (store && typeof store.resetKey === 'function') {
-        await store.resetKey(key);
-      }
+      // key 必须与 loginRateLimiter.keyGenerator 完全一致（基于 req.ip），否则清零无效
+      const key = buildLoginRateLimitKey(req.ip ?? ip, username);
+      await loginRateLimiter.resetKey(key);
     } catch (e) {
       logger.debug(
         `[Auth] loginRateLimiter resetKey failed for user=${username} ip=${ip}: ${e instanceof Error ? e.message : String(e)}`,

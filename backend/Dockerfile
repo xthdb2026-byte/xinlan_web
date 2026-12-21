@@ -1,6 +1,6 @@
 # ============================================================
 # 新蓝恒成网站 - 后端 Dockerfile（Express + TypeScript + Prisma + SQLite）
-# 多阶段构建，运行时执行 prisma db push 与 seed 初始化
+# 多阶段构建，运行时执行 prisma migrate deploy 与 seed 初始化
 # ============================================================
 
 # ==================== 阶段 1: builder ====================
@@ -51,8 +51,8 @@ RUN addgroup --system --gid 1001 express \
 # 仅安装生产依赖
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev && npm cache clean --force
-# tsx 位于 devDependencies，但运行 seed.ts 需要，单独安装
-RUN npm install --no-save tsx@^4.16.2
+# prisma CLI 与 tsx 位于 devDependencies，但启动时要执行 migrate deploy / seed，单独安装
+RUN npm install --no-save prisma@^5.17.0 tsx@^4.16.2
 
 # 复制 prisma schema 并重新生成客户端（生产依赖内）
 COPY prisma ./prisma
@@ -75,8 +75,13 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD node -e "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-# 启动流程：1. 同步 schema 到数据库 2. 填充种子数据 3. 启动服务
-# seed 使用 upsert 幂等，容器重启时不会产生重复数据
-CMD npx prisma db push --accept-data-loss && \
-    npx tsx prisma/seed.ts && \
-    node dist/app.js
+# 启动流程：
+#   0. 校验必需环境变量（JWT_SECRET 缺失/过弱立即退出）
+#   1. 应用 prisma/migrations 中已提交的正式迁移
+#   2. 填充种子数据（upsert 幂等，重启不会重复写入）
+#   3. 启动服务
+# 不再使用 `prisma db push --accept-data-loss`，避免静默删列/绕过迁移历史。
+# 若数据卷是旧版本用 db push 初始化的，首次切换需先做一次基线化（否则报 P3005）：
+#   npx prisma migrate resolve --applied <migration_dir_name>（按 migrations 目录顺序逐条执行），
+#   之后所有结构变更只通过 prisma migrate deploy 生效。
+CMD ["sh", "-c", "node -e \"require('./dist/config/env')\" && npx prisma migrate deploy && npx tsx prisma/seed.ts && node dist/app.js"]
