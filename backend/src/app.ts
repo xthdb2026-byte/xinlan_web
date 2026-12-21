@@ -8,7 +8,7 @@ import cookieParser from 'cookie-parser';
 import { notFound, errorHandler } from './middleware/error';
 import { globalLimiter, internalLimiter, isLoopbackIp } from './middleware/rateLimit';
 import { MAX_JSON_BODY_BYTES } from './config/limits';
-import logger from './utils/logger';
+import logger, { redactSensitiveString } from './utils/logger';
 import { prisma, initDatabase } from './lib/prisma';
 import newsRoutes from './routes/news';
 import productsRoutes from './routes/products';
@@ -49,8 +49,13 @@ app.use(
 app.use(express.json({ limit: MAX_JSON_BODY_BYTES }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+// 访问日志统一走 winston：URL 查询串中的 token/password 等会被脱敏，且不记录请求头与请求体
+const httpLogStream = {
+  write: (line: string) => logger.info(redactSensitiveString(line.trim())),
+};
 app.use(
   morgan('dev', {
+    stream: httpLogStream,
     skip: () => process.env.NODE_ENV === 'production',
   }),
 );

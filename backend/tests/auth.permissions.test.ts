@@ -235,4 +235,50 @@ describe('P3-02 认证与权限', () => {
       expect(after.lockedUntil).toBeNull();
     });
   });
+
+  describe('修改密码', () => {
+    const NEW_PASSWORD = 'N3w!Passw0rd#2026X';
+
+    it('校验当前密码与强度，改密后旧密码失效、新密码可登录', async () => {
+      const user = await prisma.user.findUniqueOrThrow({ where: { username: extraUsername } });
+      const token = () =>
+        userHeader({ id: user.id, username: extraUsername, role: 'editor' });
+
+      const wrongCurrent = await request(app)
+        .post('/api/auth/password/change')
+        .set(token())
+        .send({ currentPassword: 'Wrong!Passw0rd#2026', newPassword: NEW_PASSWORD });
+      expect(wrongCurrent.status).toBe(401);
+      expect(wrongCurrent.body.code).toBe('INVALID_CREDENTIALS');
+
+      const weak = await request(app)
+        .post('/api/auth/password/change')
+        .set(token())
+        .send({ currentPassword: PASSWORD, newPassword: '123456' });
+      expect(weak.status).toBe(422);
+      expect(weak.body.code).toBe('WEAK_PASSWORD');
+      expect(Array.isArray(weak.body.details.errors)).toBe(true);
+
+      const same = await request(app)
+        .post('/api/auth/password/change')
+        .set(token())
+        .send({ currentPassword: PASSWORD, newPassword: PASSWORD });
+      expect(same.status).toBe(422);
+      expect(same.body.code).toBe('WEAK_PASSWORD');
+
+      const ok = await request(app)
+        .post('/api/auth/password/change')
+        .set(token())
+        .send({ currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+      expect(ok.status).toBe(200);
+      expect(ok.body.data.ok).toBe(true);
+
+      const oldLogin = await login(extraUsername, PASSWORD);
+      expect(oldLogin.status).toBe(401);
+
+      const newLogin = await login(extraUsername, NEW_PASSWORD);
+      expect(newLogin.status).toBe(200);
+      expect(newLogin.body.data.token).toBeTruthy();
+    });
+  });
 });
