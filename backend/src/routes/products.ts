@@ -74,11 +74,44 @@ router.get('/featured', async (req, res, next) => {
   }
 });
 
+// 产品详情对外暴露的资料字段（不包含 productId/status/downloadCount 等内部字段）
+const PUBLIC_DOCUMENT_SELECT = {
+  id: true,
+  title: true,
+  fileName: true,
+  fileUrl: true,
+  fileType: true,
+  fileSize: true,
+  category: true,
+  version: true,
+  sortOrder: true,
+} as const;
+
 // GET /api/products/:slug - 产品详情（仅上架产品对外可见，与列表/埋点口径一致）
+// 详情内联该产品的公开资料：仅 active，且 fileUrl 必须是站内上传路径或 http(s) 外链，
+// 避免把服务器本地绝对路径等脏数据暴露给公开侧。
 router.get('/:slug', async (req, res, next) => {
   try {
     const { slug } = req.params;
-    const product = await prisma.product.findFirst({ where: { slug, status: 'active' } });
+    const product = await prisma.product.findFirst({
+      where: { slug, status: 'active' },
+      include: {
+        documents: {
+          where: {
+            status: 'active',
+            // 过滤本地绝对路径、Windows 路径与 ../ 穿越写法，只放行站内上传路径或 http(s) 外链
+            NOT: { fileUrl: { contains: '..' } },
+            OR: [
+              { fileUrl: { startsWith: '/uploads/' } },
+              { fileUrl: { startsWith: 'http://' } },
+              { fileUrl: { startsWith: 'https://' } },
+            ],
+          },
+          orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+          select: PUBLIC_DOCUMENT_SELECT,
+        },
+      },
+    });
     if (!product) {
       const err: AppError = new Error('产品不存在或未上架');
       err.statusCode = 404;
