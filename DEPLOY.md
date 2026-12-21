@@ -168,8 +168,8 @@ npm run prisma:generate
 npm run build
 # 编译成功后会生成 dist/ 目录
 
-# 初始化数据库（创建表结构）
-npx prisma db push
+# 初始化数据库（应用已提交迁移，不删列）
+npx prisma migrate deploy
 
 # 填充种子数据（管理员账号、示例内容）
 npm run prisma:seed
@@ -338,7 +338,7 @@ docker compose logs -f frontend
 
 后端容器启动时会自动执行以下操作（在 Dockerfile CMD 中定义）：
 
-1. `prisma db push` - 同步数据库表结构
+1. `prisma migrate deploy` - 应用已提交的数据库迁移（不删列、不覆盖数据）
 2. `tsx prisma/seed.ts` - 填充种子数据（幂等，使用 upsert，可安全重复执行）
 3. `node dist/app.js` - 启动 Express 服务
 
@@ -346,7 +346,7 @@ docker compose logs -f frontend
 
 ```bash
 # 进入后端容器执行
-docker compose exec backend npx prisma db push --accept-data-loss
+docker compose exec backend npx prisma migrate deploy
 docker compose exec backend npx tsx prisma/seed.ts
 ```
 
@@ -645,7 +645,7 @@ docker compose restart backend   # 方案二
 cd /opt/xinlan_web/backend
 
 # 方案一
-npx prisma db push
+npx prisma migrate deploy
 npm run prisma:seed
 
 # 方案二
@@ -767,7 +767,7 @@ cd backend
 npm ci
 npm run prisma:generate
 npm run build
-npx prisma db push
+npx prisma migrate deploy
 pm2 restart xinlan-backend
 
 # 重新构建前端
@@ -860,6 +860,145 @@ free -m      # 内存
 4. **定期更新**：定期执行 `apt update && apt upgrade`
 5. **Fail2ban**：安装防暴力破解工具 `apt install fail2ban`
 
+### 10.6 回滚方案（代码 / 镜像 / 数据库）
+
+**触发判定（满足任一即进入回滚评估）**
+
+| 判定项 | 阈值/现象 |
+| --- | --- |
+| 健康检查 | `/health` 连续 3 次失败，或 5xx 比例 > 5% 持续 5 分钟 |
+| 核心接口 | 登录、新闻/产品详情等不可用，或 P95 > 3s 持续 5 分钟 |
+| 数据库 | 启动日志迁移失败；`PRAGMA integrity_check` 非 `ok` |
+| 数据 | 确认发生错误删除/错误写入，且业务侧无法快速修复 |
+| 安全 | 出现可利用的凭据泄漏或越权，需立即下线该版本 |
+
+回滚顺序：**先恢复可用性（镜像/代码）→ 再处理数据**。数据库回滚前必须先对当前状态做一次 `.backup`，避免二次丢失。
+
+#### A. 代码回滚（PM2，方案一）
+
+前提：每次发布前记录当前 commit 与稳定 tag（`git tag deploy-$(date +%Y%m%d%H%M)`）。
+
+```bash
+cd /opt/xinlan_web
+
+# 记录现场
+git log --oneline -5
+pm2 status
+
+# 回退：单次发布用 revert 生成回滚提交；也可回退一段提交
+git revert --no-edit <本次发布的commit>
+# 或：git revert --no-edit <bad_commit>..HEAD
+git push origin main
+
+# 重新构建并重启（后端 + 前端）
+cd backend
+npm ci && npm run prisma:generate && npm run build
+pm2 restart xinlan-backend
+
+cd ../frontend
+npm ci && npm run build
+cp -r .next/static .next/standalone/.next/
+cp -r public .next/standalone/
+pm2 restart xinlan-frontend
+
+curl -f http://127.0.0.1:3001/health
+```
+
+注意：代码回滚**不会撤销已执行的迁移**。旧代码必须兼容新 schema（只增列/加表）；若新迁移删改列导致旧代码不可用，走 C 节数据库回滚。
+
+#### B. 镜像回滚（Docker，方案二）
+
+前提：发布时打不可变 tag（不要只用 `latest`），并保留上一稳定镜像：
+
+```bash
+# 发布时
+docker build -t registry.example.com/xinlan-backend:20261222-1 ./backend
+docker build -t registry.example.com/xinlan-frontend:20261222-1 ./frontend
+docker push registry.example.com/xinlan-backend:20261222-1
+docker push registry.example.com/xinlan-frontend:20261222-1
+```
+
+回滚时用 override 文件固定到上一稳定 tag（不动数据卷）：
+
+```bash
+cd /opt/xinlan_web
+cat > docker-compose.rollback.yml <<'YAML'
+services:
+  backend:
+    image: registry.example.com/xinlan-backend:20261221-1
+  frontend:
+    image: registry.example.com/xinlan-frontend:20261221-1
+YAML
+
+docker compose -f docker-compose.yml -f docker-compose.rollback.yml pull
+docker compose -f docker-compose.yml -f docker-compose.rollback.yml up -d --no-build
+docker compose logs --tail=100 backend
+curl -f http://127.0.0.1:3001/health
+```
+
+若没有镜像仓库：`git switch -c rollback/<稳定tag> <稳定tag>` 后 `docker compose up -d --build`（耗时更长，但结果等价）。`docker compose down` 不带 `-v` 不会删除 `backend-data` / `backend-uploads` 卷。
+
+#### C. 数据库回滚（SQLite）
+
+原则：迁移只前进（Prisma 无 down 脚本），**数据回滚 = 用 `.backup` 一致性快照恢复**。
+
+判定：迁移导致服务无法启动、完整性检查失败、确认数据被错误删除且业务无法修复。
+
+宿主机（PM2）：
+
+```bash
+# 1) 停写
+pm2 stop xinlan-backend
+
+# 2) 先备份"当前坏状态"，留作分析（不要跳过）
+mkdir -p /opt/backups
+sqlite3 /opt/xinlan_web/backend/prisma/prod.db \
+  ".backup '/opt/backups/prod-before-rollback-$(date +%Y%m%d%H%M).db'"
+
+# 3) 校验待恢复备份
+sqlite3 /opt/backups/prod-20261222.db "PRAGMA integrity_check;"   # 必须输出 ok
+
+# 4) 恢复（WAL 残留文件必须一并清掉，服务已停）
+cd /opt/xinlan_web/backend/prisma
+rm -f prod.db-wal prod.db-shm
+cp /opt/backups/prod-20261222.db prod.db
+
+# 5) 启动并核对迁移版本
+cd /opt/xinlan_web/backend
+npx prisma migrate status          # 期望：Database schema is up to date!
+# 若代码比备份新，补跑向前兼容的迁移：
+npx prisma migrate deploy
+pm2 start xinlan-backend
+
+# 6) 冒烟
+curl -f http://127.0.0.1:3001/health
+curl -s 'http://127.0.0.1:3001/api/news?page=1&pageSize=1'
+```
+
+Docker：
+
+```bash
+cd /opt/xinlan_web
+docker compose stop backend
+
+# 先备份当前库（容器已停，可直接 cp 文件）
+docker cp xinlan-backend:/app/data/prod.db /opt/backups/prod-before-rollback.db
+
+# 恢复快照并清理 WAL 残留
+docker cp /opt/backups/prod-20261222.db xinlan-backend:/app/data/prod.db
+docker run --rm -v xinlan_web_backend-data:/data alpine \
+  sh -c 'rm -f /data/prod.db-wal /data/prod.db-shm'
+
+docker compose start backend
+docker compose exec backend npx prisma migrate status
+curl -f http://127.0.0.1:3001/health
+```
+
+说明：
+- 恢复会丢失备份时间点之后的数据，窗口取决于备份频率，执行前必须由业务确认。
+- 上传文件（`uploads/`、`backend-uploads` 卷）不在此回滚范围，需单独按备份策略恢复。
+- 回滚完成后记录时间线、原因、影响范围与后续修复计划，保留坏版本镜像与日志，修复后在预发环境复现验证再重新发布。
+
 ---
 
 ## 附录：快速部署脚本
@@ -889,7 +1028,7 @@ cd backend
 npm ci
 npm run prisma:generate
 npm run build
-npx prisma db push
+npx prisma migrate deploy
 npm run prisma:seed
 
 # 3. 构建前端

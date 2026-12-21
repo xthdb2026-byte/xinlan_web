@@ -306,7 +306,7 @@ sudo nano .env.production
 cd backend
 sudo npm ci --omit=dev
 npx prisma generate
-npx prisma db push --accept-data-loss
+npx prisma migrate deploy
 npx tsx prisma/seed.ts
 cd ..
 
