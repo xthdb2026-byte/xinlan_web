@@ -6,6 +6,7 @@ import { Upload, Loader2, Check } from 'lucide-react';
 import Modal from './Modal';
 import { getMediaList, uploadMedia, getMediaUrl } from '@/lib/api';
 import { IMAGE_ACCEPT, IMAGE_SIZE_LABEL, validateImageFile } from '@/lib/upload';
+import { formatApiError } from '@/lib/apiError';
 import type { MediaItem, PaginatedData } from '@/lib/types';
 
 const PAGE_SIZE = 12;
@@ -35,7 +36,7 @@ export default function MediaPicker({ open, multiple = false, onClose, onSelect 
       setData(result);
       setPage(p);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '加载失败');
+      setError(formatApiError(err, '加载失败，请重试'));
     } finally {
       setLoading(false);
     }
@@ -91,7 +92,7 @@ export default function MediaPicker({ open, multiple = false, onClose, onSelect 
         setSelectedId(uploaded[uploaded.length - 1].id);
       }
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '上传失败');
+      setError(formatApiError(err, '上传失败，请重试'));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';

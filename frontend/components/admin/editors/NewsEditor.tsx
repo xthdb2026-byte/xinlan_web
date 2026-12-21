@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Modal from '../Modal';
 import { FieldInput, FieldTextarea, FieldSelect, FieldImagePicker } from '../FormFields';
+import ErrorNotice from '../ErrorNotice';
 import { useLocalDraft, useFormValidation, createOnFieldChange, ValidationErrors } from '@/hooks/useLocalDraft';
 
 export interface NewsFormData {
@@ -89,9 +90,12 @@ export default function NewsEditor({ open, mode, initial, onClose, onSubmit }: P
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value.title]);
 
+  const [submitError, setSubmitError] = useState<unknown>(null);
+
   const handleSubmit = async () => {
     const all = validateAll();
     if (Object.keys(all).length > 0) return;
+    setSubmitError(null);
     try {
       const payload: NewsFormData = {
         ...value,
@@ -100,8 +104,8 @@ export default function NewsEditor({ open, mode, initial, onClose, onSubmit }: P
       };
       await onSubmit(payload);
       clearDraft();
-    } catch {
-      /* 错误由调用方 toast/alert */
+    } catch (err) {
+      setSubmitError(err);
     }
   };
 
@@ -143,6 +147,7 @@ export default function NewsEditor({ open, mode, initial, onClose, onSubmit }: P
       }
     >
       <div className="space-y-5">
+        <ErrorNotice error={submitError} />
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <FieldInput
             label="标题"

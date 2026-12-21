@@ -33,6 +33,7 @@ import {
   updateFooterLinkSort,
 } from '@/lib/api';
 import type { FooterContactData, FooterLinkData } from '@/lib/types';
+import { formatApiError } from '@/lib/apiError';
 import FooterPreview from '@/components/admin/FooterPreview';
 
 const LINK_GROUPS: Array<{ value: string; label: string; hint: string }> = [
@@ -70,6 +71,29 @@ const emptyForm: LinkForm = {
   active: true,
 };
 
+/**
+ * contact.extras 归一化：后端公开接口返回的是数据库原始值（JSON 字符串），
+ * 而保存接口（PUT /admin/footer/contact）要求对象，直接回传字符串会 400。
+ * 因此读取时解析成对象，保存时再以对象/null 提交。
+ */
+function normalizeExtras(value: unknown): Record<string, unknown> | null {
+  if (!value) return null;
+  if (typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
+  if (typeof value === 'string') {
+    const text = value.trim();
+    if (!text) return null;
+    try {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export default function AdminFooterPage() {
   // ===== Contact 表单状态 =====
   const [contact, setContact] = useState<FooterContactData & { extras?: Record<string, unknown> | null }>({
@@ -88,6 +112,9 @@ export default function AdminFooterPage() {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<FooterLinkData | null>(null);
+  // 行内启用/停用、组内重排进行中的标识（用于禁用按钮与 loading 态）
+  const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [sortingGroup, setSortingGroup] = useState<string | null>(null);
 
   const [globalError, setGlobalError] = useState('');
 
@@ -100,10 +127,10 @@ export default function AdminFooterPage() {
         getFooterData(),
         getAdminFooterLinks(),
       ]);
-      setContact(data.contact);
+      setContact({ ...data.contact, extras: normalizeExtras(data.contact.extras) });
       setLinks(allLinks);
     } catch (e) {
-      setGlobalError((e as { message?: string })?.message ?? '加载失败，请检查后端服务');
+      setGlobalError(formatApiError(e, '加载失败，请检查后端服务'));
     } finally {
       setLinksLoading(false);
     }
@@ -123,12 +150,21 @@ export default function AdminFooterPage() {
     setContactSaved(false);
     setGlobalError('');
     try {
-      const saved = await updateFooterContact(contact);
-      setContact(saved);
+      // extras 必须以对象（或 null）提交：后端公开接口读到的是 JSON 字符串，不能原样回传
+      const payload = {
+        companyName: contact.companyName,
+        address: contact.address,
+        phone: contact.phone,
+        email: contact.email,
+        copyrightText: contact.copyrightText,
+        extras: normalizeExtras(contact.extras),
+      };
+      const saved = await updateFooterContact(payload);
+      setContact({ ...saved, extras: normalizeExtras(saved.extras) });
       setContactSaved(true);
       setTimeout(() => setContactSaved(false), 2200);
     } catch (e) {
-      setGlobalError((e as { message?: string })?.message ?? '保存失败');
+      setGlobalError(formatApiError(e, '保存失败，请重试'));
     } finally {
       setContactSaving(false);
     }
@@ -189,7 +225,7 @@ export default function AdminFooterPage() {
       setEditingId(null);
       await loadAll();
     } catch (e) {
-      setGlobalError((e as { message?: string })?.message ?? '保存失败');
+      setGlobalError(formatApiError(e, '保存失败，请重试'));
     } finally {
       setSubmitting(false);
     }
@@ -201,27 +237,56 @@ export default function AdminFooterPage() {
       setConfirmDelete(null);
       await loadAll();
     } catch (e) {
-      setGlobalError((e as { message?: string })?.message ?? '删除失败');
+      setGlobalError(formatApiError(e, '删除失败，请重试'));
     }
   };
 
-  const swapSort = async (idx: number, direction: 'up' | 'down') => {
-    const list = [...links];
-    if (direction === 'up' && idx === 0) return;
-    if (direction === 'down' && idx === list.length - 1) return;
-    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
-    const [a, b] = [list[idx], list[swapIdx]];
-    // 仅同组交换，避免打乱跨组顺序
-    if (a.group !== b.group) return;
+  /** 行内启用/停用：后端 PUT /links/:id 支持 partial，只提交 active 字段 */
+  const toggleActive = async (l: FooterLinkData) => {
+    const nextActive = l.active === false;
+    setTogglingId(l.id);
+    setGlobalError('');
     try {
-      const [, upd] = await Promise.all([
-        updateFooterLinkSort(a.id, b.sortOrder),
-        updateFooterLinkSort(b.id, a.sortOrder),
-      ]);
-      void upd;
+      // 乐观更新，失败时回滚
+      setLinks((prev) => prev.map((item) => (item.id === l.id ? { ...item, active: nextActive } : item)));
+      await updateFooterLink(l.id, { active: nextActive });
+    } catch (e) {
+      setLinks((prev) => prev.map((item) => (item.id === l.id ? { ...item, active: l.active } : item)));
+      setGlobalError(formatApiError(e, '状态更新失败，请重试'));
+    } finally {
+      setTogglingId(null);
+    }
+  };
+
+  /** 同组内的链接（已按 sortOrder、id 升序，与后端返回顺序一致） */
+  const groupLinks = (group: string) => links.filter((l) => l.group === group);
+
+  /** 组内目标位置（-1 表示已在组首/组尾，不能继续移动） */
+  const groupPosition = (l: FooterLinkData) => groupLinks(l.group).findIndex((item) => item.id === l.id);
+
+  /**
+   * 组内上移/下移：整组重排为 1..n。
+   * 原实现是「互换两条记录的 sortOrder」，当同组存在相同 sortOrder 时互换等于没改，表现为点击无效。
+   */
+  const swapSort = async (l: FooterLinkData, direction: 'up' | 'down') => {
+    const items = groupLinks(l.group);
+    const pos = items.findIndex((item) => item.id === l.id);
+    const target = direction === 'up' ? pos - 1 : pos + 1;
+    if (pos < 0 || target < 0 || target >= items.length) return;
+
+    const reordered = [...items];
+    [reordered[pos], reordered[target]] = [reordered[target], reordered[pos]];
+
+    setSortingGroup(l.group);
+    setGlobalError('');
+    try {
+      // 整组重排 1..n（含未变化的记录），彻底消除重复 sortOrder
+      await Promise.all(reordered.map((item, index) => updateFooterLinkSort(item.id, index + 1)));
       await loadAll();
     } catch (e) {
-      setGlobalError((e as { message?: string })?.message ?? '排序失败');
+      setGlobalError(formatApiError(e, '排序失败，请重试'));
+    } finally {
+      setSortingGroup(null);
     }
   };
 
@@ -360,7 +425,7 @@ export default function AdminFooterPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-ink-100">
-                  {links.map((l, idx) => (
+                  {links.map((l) => (
                     <tr key={l.id} className="hover:bg-ink-50/50">
                       <td className="px-3 py-2">
                         <span className="inline-block rounded-md bg-brand/10 px-2 py-0.5 text-xs font-medium text-brand">
@@ -389,35 +454,48 @@ export default function AdminFooterPage() {
                         <div className="inline-flex items-center gap-0.5">
                           <button
                             type="button"
-                            onClick={() => swapSort(idx, 'up')}
-                            className="rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-600"
+                            onClick={() => swapSort(l, 'up')}
+                            className="rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-600 disabled:opacity-30"
                             aria-label="上移"
-                            disabled={idx === 0}
+                            disabled={groupPosition(l) <= 0 || sortingGroup === l.group}
                           >
                             <ArrowUp className="h-3.5 w-3.5" />
                           </button>
                           <span className="w-6 text-center text-xs font-mono">{l.sortOrder}</span>
                           <button
                             type="button"
-                            onClick={() => swapSort(idx, 'down')}
-                            className="rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-600"
+                            onClick={() => swapSort(l, 'down')}
+                            className="rounded p-1 text-ink-400 hover:bg-ink-100 hover:text-ink-600 disabled:opacity-30"
                             aria-label="下移"
-                            disabled={idx === links.length - 1}
+                            disabled={
+                              groupPosition(l) < 0
+                              || groupPosition(l) >= groupLinks(l.group).length - 1
+                              || sortingGroup === l.group
+                            }
                           >
                             <ArrowDown className="h-3.5 w-3.5" />
                           </button>
                         </div>
                       </td>
                       <td className="px-3 py-2 text-center">
-                        {l.active === false ? (
-                          <span className="inline-flex items-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-amber-200">
-                            停用
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center rounded-md bg-green-50 px-2 py-0.5 text-xs font-medium text-green-700 ring-1 ring-green-200">
-                            启用
-                          </span>
-                        )}
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={l.active !== false}
+                          aria-label={`${l.active !== false ? '停用' : '启用'}「${l.label}」`}
+                          title={l.active !== false ? '点击停用（前台立即隐藏）' : '点击启用（前台立即显示）'}
+                          onClick={() => toggleActive(l)}
+                          disabled={togglingId === l.id}
+                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                            l.active !== false ? 'bg-green-500' : 'bg-ink-300'
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                              l.active !== false ? 'translate-x-4' : 'translate-x-0.5'
+                            }`}
+                          />
+                        </button>
                       </td>
                       <td className="px-3 py-2 text-right">
                         <div className="inline-flex items-center gap-1">

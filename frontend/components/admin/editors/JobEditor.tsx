@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Modal from '../Modal';
 import { FieldInput, FieldTextarea, FieldSelect } from '../FormFields';
+import ErrorNotice from '../ErrorNotice';
 import { useLocalDraft, useFormValidation, createOnFieldChange, ValidationErrors } from '@/hooks/useLocalDraft';
 
 export interface JobFormData {
@@ -78,14 +79,17 @@ export default function JobEditor({ open, mode, initial, onClose, onSubmit }: Pr
   const { errors, markTouched, validateAll, reset: resetVld } = useFormValidation(value, validator);
   const onField = createOnFieldChange(setValue, markTouched);
 
+  const [submitError, setSubmitError] = useState<unknown>(null);
+
   const handleSubmit = async () => {
     const all = validateAll();
     if (Object.keys(all).length > 0) return;
+    setSubmitError(null);
     try {
       await onSubmit(value);
       clearDraft();
-    } catch {
-      /* handled by caller */
+    } catch (err) {
+      setSubmitError(err);
     }
   };
 
@@ -127,6 +131,7 @@ export default function JobEditor({ open, mode, initial, onClose, onSubmit }: Pr
       }
     >
       <div className="space-y-5">
+        <ErrorNotice error={submitError} />
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <FieldInput
             label="职位名称"

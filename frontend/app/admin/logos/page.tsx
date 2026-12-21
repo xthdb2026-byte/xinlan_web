@@ -25,6 +25,7 @@ import {
 } from '@/lib/api';
 import type { LogoItem, AuditLogItem, CurrentLogo } from '@/lib/types';
 import { LOGO_ACCEPT, IMAGE_SIZE_LABEL, validateImageFile } from '@/lib/upload';
+import { formatApiError } from '@/lib/apiError';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -76,7 +77,7 @@ export default function AdminLogoPage() {
       setCurrentLogo(current);
       setAuditLogs(logs);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '加载失败');
+      setError(formatApiError(err, '加载失败，请重试'));
     } finally {
       setLoading(false);
     }
@@ -107,7 +108,7 @@ export default function AdminLogoPage() {
       }
       fetchData();
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '上传失败');
+      setError(formatApiError(err, '上传失败，请重试'));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -136,7 +137,7 @@ export default function AdminLogoPage() {
       await setDefaultLogo(logo.id);
       fetchData();
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '设置失败');
+      setError(formatApiError(err, '设置默认 Logo 失败，请重试'));
     }
   };
 
@@ -150,7 +151,7 @@ export default function AdminLogoPage() {
       }
       fetchData();
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '删除失败');
+      setError(formatApiError(err, '删除失败，请重试'));
     }
   };
 

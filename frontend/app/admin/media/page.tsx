@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Trash2, Copy, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { getMediaList, uploadMedia, deleteMedia, getMediaUrl } from '@/lib/api';
 import { IMAGE_ACCEPT, IMAGE_SIZE_LABEL, validateImageFile, formatFileSize } from '@/lib/upload';
+import { formatApiError } from '@/lib/apiError';
 import type { MediaItem, PaginatedData } from '@/lib/types';
 
 const PAGE_SIZE = 12;
@@ -35,7 +36,7 @@ export default function AdminMediaPage() {
       setData(result);
       setPage(p);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '加载失败');
+      setError(formatApiError(err, '加载失败，请重试'));
     } finally {
       setLoading(false);
     }
@@ -76,7 +77,7 @@ export default function AdminMediaPage() {
       }
       fetchData(page);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '上传失败');
+      setError(formatApiError(err, '上传失败，请重试'));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -101,7 +102,8 @@ export default function AdminMediaPage() {
       setConfirmDelete(null);
       fetchData(page);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '删除失败');
+      setConfirmDelete(null);
+      setError(formatApiError(err, '删除失败，请重试'));
     }
   };
 

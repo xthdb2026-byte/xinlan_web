@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Modal from '../Modal';
 import { FieldInput, FieldTextarea, FieldSelect, FieldNumber } from '../FormFields';
+import ErrorNotice from '../ErrorNotice';
 import { useLocalDraft, useFormValidation, createOnFieldChange, ValidationErrors } from '@/hooks/useLocalDraft';
 
 export interface SolutionFormData {
@@ -71,9 +72,12 @@ export default function SolutionEditor({ open, mode, initial, onClose, onSubmit 
   const { errors, markTouched, validateAll, reset: resetVld } = useFormValidation(value, validator);
   const onField = createOnFieldChange(setValue, markTouched);
 
+  const [submitError, setSubmitError] = useState<unknown>(null);
+
   const handleSubmit = async () => {
     const all = validateAll();
     if (Object.keys(all).length > 0) return;
+    setSubmitError(null);
     try {
       const payload: SolutionFormData = {
         ...value,
@@ -82,8 +86,8 @@ export default function SolutionEditor({ open, mode, initial, onClose, onSubmit 
       };
       await onSubmit(payload);
       clearDraft();
-    } catch {
-      /* handled by caller */
+    } catch (err) {
+      setSubmitError(err);
     }
   };
 
@@ -125,6 +129,7 @@ export default function SolutionEditor({ open, mode, initial, onClose, onSubmit 
       }
     >
       <div className="space-y-5">
+        <ErrorNotice error={submitError} />
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <FieldInput
             label="方案名称"

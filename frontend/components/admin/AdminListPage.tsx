@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Plus, Trash2, Edit, RefreshCw, AlertCircle } from 'lucide-react';
+import { Plus, Trash2, Edit, RefreshCw } from 'lucide-react';
 import { getAdminList, deleteAdminItem } from '@/lib/api';
 import type { PaginatedAdminList } from '@/lib/types';
+import ErrorNotice from './ErrorNotice';
 
 export interface ColumnConfig<T> {
   key: keyof T | string;
@@ -45,7 +46,8 @@ export default function AdminListPage<T extends object>({
   const [data, setData] = useState<PaginatedAdminList<T> | null>(null);
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
-  const [error, setError] = useState('');
+  // 保留原始错误对象，交给 ErrorNotice 按后端错误语义分类展示（并决定是否显示重试）
+  const [error, setError] = useState<unknown>(null);
   const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchRunning, setBatchRunning] = useState(false);
@@ -55,13 +57,13 @@ export default function AdminListPage<T extends object>({
 
   const fetchData = async (p = 1) => {
     setLoading(true);
-    setError('');
+    setError(null);
     try {
       const result = await getAdminList<T>(module, p, 10);
       setData(result);
       setPage(p);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '加载失败');
+      setError(err);
     } finally {
       setLoading(false);
     }
@@ -78,7 +80,8 @@ export default function AdminListPage<T extends object>({
       setConfirmDelete(null);
       fetchData(page);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '删除失败');
+      setConfirmDelete(null);
+      setError(err);
     }
   };
 
@@ -107,14 +110,15 @@ export default function AdminListPage<T extends object>({
   const runBatchAction = async () => {
     if (!confirmBatch || !onBatchAction) return;
     setBatchRunning(true);
-    setError('');
+    setError(null);
     try {
       await onBatchAction(confirmBatch.action, Array.from(selectedIds));
       setSelectedIds(new Set());
       setConfirmBatch(null);
       fetchData(page);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? '批量操作失败');
+      setConfirmBatch(null);
+      setError(err);
     } finally {
       setBatchRunning(false);
     }
@@ -155,12 +159,7 @@ export default function AdminListPage<T extends object>({
         </div>
       </div>
 
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-          <AlertCircle className="h-5 w-5 flex-shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
+      {error ? <ErrorNotice error={error} onRetry={() => fetchData(page)} /> : null}
 
       {/* 批量操作工具栏 */}
       {selectable && selectedIds.size > 0 && (

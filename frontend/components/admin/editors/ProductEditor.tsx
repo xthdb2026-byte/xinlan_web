@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import Modal from '../Modal';
 import { FieldInput, FieldTextarea, FieldSelect, FieldNumber } from '../FormFields';
+import ErrorNotice from '../ErrorNotice';
 import { useLocalDraft, useFormValidation, createOnFieldChange, ValidationErrors } from '@/hooks/useLocalDraft';
 
 export interface ProductFormData {
@@ -132,10 +133,13 @@ export default function ProductEditor({ open, mode, initial, onClose, onSubmit }
 
   const { errors, markTouched, validateAll, reset: resetVld } = useFormValidation(value, validator);
   const onField = createOnFieldChange(setValue, markTouched);
+  // 保存失败时按后端错误语义展示（422 校验 / 400 JSON / 413 体积 / 401 登录失效 / 403 无权限）
+  const [submitError, setSubmitError] = useState<unknown>(null);
 
   const handleSubmit = async () => {
     const all = validateAll();
     if (Object.keys(all).length > 0) return;
+    setSubmitError(null);
     try {
       const payload: ProductFormData = {
         ...value,
@@ -144,8 +148,8 @@ export default function ProductEditor({ open, mode, initial, onClose, onSubmit }
       };
       await onSubmit(payload);
       clearDraft();
-    } catch {
-      /* handled by caller */
+    } catch (err) {
+      setSubmitError(err);
     }
   };
 
@@ -187,6 +191,7 @@ export default function ProductEditor({ open, mode, initial, onClose, onSubmit }
       }
     >
       <div className="space-y-5">
+        <ErrorNotice error={submitError} />
         <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <FieldInput
             label="产品名称"
