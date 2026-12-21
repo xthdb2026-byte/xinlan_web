@@ -9,6 +9,7 @@ import { prisma } from '../lib/prisma';
 import { success, fail } from '../utils/response';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import { MAX_IMAGE_UPLOAD_BYTES, formatMB } from '../config/limits';
+import { sanitizeSvg, SvgSanitizeError } from '../lib/svgSanitizer';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -167,8 +168,30 @@ adminRouter.post('/upload', adminOnly, upload.single('file'), async (req, res, n
     }
 
     const originalName = req.file.originalname;
-    const size = req.file.size;
+    let size = req.file.size;
     const mimeType = req.file.mimetype;
+
+    // SVG 作为静态文件直出，必须剥离脚本/事件属性/foreignObject/外链后再落盘
+    const isSvg =
+      mimeType === 'image/svg+xml' || path.extname(req.file.path).toLowerCase() === '.svg';
+    if (isSvg) {
+      try {
+        const sanitized = sanitizeSvg(fs.readFileSync(req.file.path));
+        fs.writeFileSync(req.file.path, sanitized, 'utf8');
+        size = Buffer.byteLength(sanitized, 'utf8');
+      } catch (err) {
+        try {
+          fs.unlinkSync(req.file.path);
+        } catch {
+          // 清理失败不影响错误响应
+        }
+        if (err instanceof SvgSanitizeError) {
+          logger.warn(`[Admin][Logo] SVG rejected - ${err.message}, by ${operator}`);
+          return fail(res, `SVG 文件未通过安全校验：${err.message}`, 422, 'INVALID_SVG');
+        }
+        throw err;
+      }
+    }
 
     const relativePath = `logos/${path.basename(req.file.path)}`;
     const url = buildUrl(path.basename(req.file.path));
