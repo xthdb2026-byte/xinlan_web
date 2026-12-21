@@ -5,6 +5,7 @@ import { ChevronRight, Calendar, Eye } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { getNewsBySlug, getNewsList } from '@/lib/api';
 import type { NewsDetail, NewsItem } from '@/lib/types';
+import { siteUrl, SITE_URL } from '@/lib/site';
 
 // 新闻详情页：因后端有 viewCount 自增副作用，采用动态渲染
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const news = await getNewsBySlug(params.slug);
     const tags = parseTags(news.tags);
-    const canonicalUrl = `https://xinlanhengcheng.com/news/${news.slug}`;
+    const canonicalUrl = siteUrl(`/news/${news.slug}`);
     return {
       title: news.title,
       description: news.summary,
@@ -88,19 +89,19 @@ export default async function NewsDetailPage({ params }: PageProps) {
     author: {
       '@type': 'Organization',
       name: '新蓝恒成',
-      url: 'https://xinlanhengcheng.com',
+      url: SITE_URL,
     },
     publisher: {
       '@type': 'Organization',
       name: '湖南新蓝恒成信息技术有限公司',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://xinlanhengcheng.com/logo.svg',
+        url: `${SITE_URL}/logo.svg`,
       },
     },
     mainEntityOfPage: {
       '@type': 'WebPage',
-      '@id': `https://xinlanhengcheng.com/news/${news.slug}`,
+      '@id': siteUrl(`/news/${news.slug}`),
     },
     keywords: tags.join(', '),
     articleSection: news.category,

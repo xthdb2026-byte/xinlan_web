@@ -8,19 +8,20 @@ import CultureSection from '@/components/careers/CultureSection';
 import JobRow from '@/components/careers/JobRow';
 import JobFilter from '@/components/careers/JobFilter';
 import PageHero from '@/components/common/PageHero';
+import { siteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: '加入我们',
   description: '与新蓝恒成一起，共创智能出行新未来 — 查看最新招聘职位，加入专业团队，共同成长。',
   keywords: ['新蓝恒成招聘', '加入我们', '信息技术招聘', '智能出行', '长沙招聘'],
   alternates: {
-    canonical: 'https://xinlanhengcheng.com/careers',
+    canonical: siteUrl('/careers'),
   },
   openGraph: {
     title: '加入我们 | 新蓝恒成',
     description: '与新蓝恒成一起，共创智能出行新未来 — 查看最新招聘职位，加入专业团队，共同成长。',
     type: 'website',
-    url: 'https://xinlanhengcheng.com/careers',
+    url: siteUrl('/careers'),
     locale: 'zh_CN',
   },
   twitter: {

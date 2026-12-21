@@ -3,6 +3,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, Target, Eye, Heart, Users, Award, Building2 } from 'lucide-react';
 import PageHero from '@/components/common/PageHero';
+import { siteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: '关于我们',
@@ -10,14 +11,14 @@ export const metadata: Metadata = {
     '湖南新蓝恒成信息技术有限公司 — 专注于信息技术服务与解决方案，秉承"外稳内动，恒久达成"的理念，为客户提供优质产品与服务。',
   keywords: ['新蓝恒成', '关于我们', '信息技术公司', '湖南新蓝恒成', '公司简介'],
   alternates: {
-    canonical: 'https://xinlanhengcheng.com/about',
+    canonical: siteUrl('/about'),
   },
   openGraph: {
     title: '关于我们 | 新蓝恒成',
     description:
       '湖南新蓝恒成信息技术有限公司 — 专注于信息技术服务与解决方案，秉承"外稳内动，恒久达成"的理念，为客户提供优质产品与服务。',
     type: 'website',
-    url: 'https://xinlanhengcheng.com/about',
+    url: siteUrl('/about'),
     locale: 'zh_CN',
   },
   twitter: {

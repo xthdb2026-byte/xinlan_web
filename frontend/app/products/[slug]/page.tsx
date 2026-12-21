@@ -6,6 +6,7 @@ import { ArrowRight, CheckCircle2, ArrowLeft, MapPin, BadgeCheck } from 'lucide-
 import { getProductBySlug, getRelatedProducts } from '@/lib/api';
 import type { ProductDetail, ProductItem } from '@/lib/types';
 import ProductViewTracker from '@/components/ProductViewTracker';
+import { siteUrl } from '@/lib/site';
 
 interface PageProps {
   params: { slug: string };
@@ -15,7 +16,7 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   try {
     const product = await getProductBySlug(params.slug);
-    const canonicalUrl = `https://xinlanhengcheng.com/products/${product.slug}`;
+    const canonicalUrl = siteUrl(`/products/${product.slug}`);
     return {
       title: product.name,
       description: product.description,

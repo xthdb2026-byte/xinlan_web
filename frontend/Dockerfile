@@ -8,6 +8,8 @@
 # API_INTERNAL_BASE：服务端 SSR / rewrites 代理的容器内后端地址（如 http://backend:3001）
 ARG NEXT_PUBLIC_API_BASE=
 ARG API_INTERNAL_BASE=
+# NEXT_PUBLIC_SITE_URL：站点对外域名（canonical / sitemap / JSON-LD 绝对地址，构建时内联）
+ARG NEXT_PUBLIC_SITE_URL=
 
 # ==================== 阶段 1: deps ====================
 # 安装依赖，利用层缓存：package.json 未变时跳过 npm install
@@ -39,8 +41,10 @@ COPY . .
 # API_INTERNAL_BASE 在 build 阶段用于生成 /api rewrites 的代理目标）
 ARG NEXT_PUBLIC_API_BASE
 ARG API_INTERNAL_BASE
+ARG NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_API_BASE=${NEXT_PUBLIC_API_BASE}
 ENV API_INTERNAL_BASE=${API_INTERNAL_BASE}
+ENV NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # 关闭 ESLint / 类型检查以加速构建（CI 已单独校验）

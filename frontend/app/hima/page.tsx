@@ -5,11 +5,10 @@ import { ArrowRight, BadgeCheck, MapPin, Sparkles } from 'lucide-react';
 import { getProducts, getProductBySlug } from '@/lib/api';
 import type { ProductDetail } from '@/lib/types';
 import PageHero from '@/components/common/PageHero';
+import { SITE_URL } from '@/lib/site';
 
 // 专区分类名（与后端 products.category 一致）
 const HIMA_CATEGORY = '鸿蒙智行';
-
-const SITE_URL = 'https://xinlanhengcheng.com';
 
 export const revalidate = 60;
 

@@ -5,6 +5,7 @@ import { ArrowRight, ChevronRight } from 'lucide-react';
 import { notFound } from 'next/navigation';
 import { getSolutions, getSolutionBySlug } from '@/lib/api';
 import SolutionCard from '@/components/solutions/SolutionCard';
+import { siteUrl } from '@/lib/site';
 
 interface PageProps {
   params: { slug: string };
@@ -14,7 +15,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const solution = await getSolutionBySlug(params.slug);
     const description = solution.content.slice(0, 160);
-    const canonicalUrl = `https://xinlanhengcheng.com/solutions/${solution.slug}`;
+    const canonicalUrl = siteUrl(`/solutions/${solution.slug}`);
     return {
       title: solution.title,
       description,

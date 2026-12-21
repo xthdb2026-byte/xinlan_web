@@ -9,6 +9,7 @@ import {
   WORKING_HOURS_FALLBACK,
 } from '@/lib/footerDefaults';
 import type { FooterContactData } from '@/lib/types';
+import { siteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: '联系我们',
@@ -16,14 +17,14 @@ export const metadata: Metadata = {
     '联系新蓝恒成 — 如果您有任何合作意向或咨询需求，请通过表单或以下方式与我们联系，我们期待您的来信。',
   keywords: ['联系我们', '新蓝恒成联系方式', '合作咨询', '信息技术服务咨询'],
   alternates: {
-    canonical: 'https://xinlanhengcheng.com/contact',
+    canonical: siteUrl('/contact'),
   },
   openGraph: {
     title: '联系我们 | 新蓝恒成',
     description:
       '联系新蓝恒成 — 如果您有任何合作意向或咨询需求，请通过表单或以下方式与我们联系，我们期待您的来信。',
     type: 'website',
-    url: 'https://xinlanhengcheng.com/contact',
+    url: siteUrl('/contact'),
     locale: 'zh_CN',
   },
   twitter: {

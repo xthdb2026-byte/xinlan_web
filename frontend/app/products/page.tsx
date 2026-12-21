@@ -6,19 +6,20 @@ import { getProducts, getProductCategories } from '@/lib/api';
 import ProductCard from '@/components/products/ProductCard';
 import ProductFilter from '@/components/products/ProductFilter';
 import PageHero from '@/components/common/PageHero';
+import { siteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: '产品与服务',
   description: '新蓝恒成产品与服务 — 智能车辆管理、车联网安全、智慧出行等信息技术解决方案，安全可靠的技术产品满足不同行业的多样化需求。',
   keywords: ['智能车辆管理', '车联网安全', '智慧出行', '信息技术产品', '新蓝恒成产品'],
   alternates: {
-    canonical: 'https://xinlanhengcheng.com/products',
+    canonical: siteUrl('/products'),
   },
   openGraph: {
     title: '产品与服务 | 新蓝恒成',
     description: '新蓝恒成产品与服务 — 智能车辆管理、车联网安全、智慧出行等信息技术解决方案，安全可靠的技术产品满足不同行业的多样化需求。',
     type: 'website',
-    url: 'https://xinlanhengcheng.com/products',
+    url: siteUrl('/products'),
     locale: 'zh_CN',
   },
   twitter: {

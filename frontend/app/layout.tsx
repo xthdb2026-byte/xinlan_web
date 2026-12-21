@@ -1,13 +1,7 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
 import './globals.css';
 import Shell from './Shell';
-
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
-});
+import { SITE_URL } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: {
@@ -17,7 +11,7 @@ export const metadata: Metadata = {
   description:
     '湖南新蓝恒成信息技术有限公司 — 致力于提供安全可靠、技术创新的信息技术服务与解决方案。',
   keywords: ['新蓝恒成', 'Xinlan Hengcheng', '信息技术', '解决方案', '安全可靠'],
-  metadataBase: new URL('https://xinlanhengcheng.com'),
+  metadataBase: new URL(SITE_URL),
   icons: {
     icon: [
       { url: '/favicon.ico', type: 'image/x-icon' },
@@ -58,7 +52,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="zh-CN" className={inter.variable}>
+    <html lang="zh-CN">
       <body>
         <Shell>{children}</Shell>
       </body>

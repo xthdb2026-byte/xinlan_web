@@ -4,6 +4,7 @@ import NewsPreview from '@/components/home/NewsPreview';
 import { getFooterData } from '@/lib/api';
 import { DEFAULT_FOOTER_CONTACT } from '@/lib/footerDefaults';
 import type { FooterContactData } from '@/lib/types';
+import { SITE_URL } from '@/lib/site';
 
 /**
  * SSR 安全获取 FooterContact：与 contact/page.tsx 共用兜底。
@@ -115,8 +116,8 @@ export default async function HomePage() {
     '@type': 'Organization',
     name: contact.companyName,
     alternateName: '新蓝恒成',
-    url: 'https://xinlanhengcheng.com',
-    logo: 'https://xinlanhengcheng.com/logo.svg',
+    url: SITE_URL,
+    logo: `${SITE_URL}/logo.svg`,
     description:
       `${contact.companyName} — 致力于提供安全可靠、技术创新的信息技术服务与解决方案。`,
     contactPoint: {

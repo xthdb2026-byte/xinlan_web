@@ -1,5 +1,10 @@
 import type { MetadataRoute } from 'next';
 import { normalizeApiBase } from '@/lib/api';
+import { SITE_URL } from '@/lib/site';
+
+// 运行时生成：构建阶段不访问后端/外网（离线或后端未启动也能完成 next build），
+// 同时保证 sitemap 反映请求时刻的最新内容，而不是构建时可能为空的数据快照。
+export const dynamic = 'force-dynamic';
 
 // sitemap 在服务端执行，始终走后端直连：
 // 优先容器内地址 API_INTERNAL_BASE，其次兼容 NEXT_PUBLIC_API_BASE，最后本机 127.0.0.1:3001。
@@ -7,7 +12,6 @@ import { normalizeApiBase } from '@/lib/api';
 const API_BASE =
   normalizeApiBase(process.env.API_INTERNAL_BASE || process.env.NEXT_PUBLIC_API_BASE) ||
   'http://127.0.0.1:3001/api';
-const SITE_URL = 'https://xinlanhengcheng.com';
 
 type NewsItem = {
   slug: string;

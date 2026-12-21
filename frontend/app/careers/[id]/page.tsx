@@ -6,6 +6,7 @@ import { getJobById, getJobs } from '@/lib/api';
 import type { JobItem } from '@/lib/types';
 import { formatJobType } from '@/components/careers/JobRow';
 import ApplicationForm from '@/components/careers/ApplicationForm';
+import { siteUrl } from '@/lib/site';
 
 interface PageProps {
   params: { id: string };
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   try {
     const job = await getJobById(id);
     const description = job.description.slice(0, 160);
-    const canonicalUrl = `https://xinlanhengcheng.com/careers/${job.id}`;
+    const canonicalUrl = siteUrl(`/careers/${job.id}`);
     return {
       title: job.title,
       description,

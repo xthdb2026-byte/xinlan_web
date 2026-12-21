@@ -7,19 +7,20 @@ import NewsCard from '@/components/news/NewsCard';
 import NewsFilter from '@/components/news/NewsFilter';
 import Pagination from '@/components/common/Pagination';
 import PageHero from '@/components/common/PageHero';
+import { siteUrl } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: '新闻中心',
   description: '了解新蓝恒成最新资讯与行业动态，掌握智能车辆管理、车联网安全领域的前沿技术与公司动态。',
   keywords: ['新蓝恒成新闻', '行业动态', '信息技术资讯', '智能车辆管理', '车联网安全'],
   alternates: {
-    canonical: 'https://xinlanhengcheng.com/news',
+    canonical: siteUrl('/news'),
   },
   openGraph: {
     title: '新闻中心 | 新蓝恒成',
     description: '了解新蓝恒成最新资讯与行业动态，掌握智能车辆管理、车联网安全领域的前沿技术与公司动态。',
     type: 'website',
-    url: 'https://xinlanhengcheng.com/news',
+    url: siteUrl('/news'),
     locale: 'zh_CN',
   },
   twitter: {

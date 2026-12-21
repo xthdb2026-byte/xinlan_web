@@ -36,8 +36,22 @@ const config: Config = {
           50: '#f8fafc',
         },
       },
+      // 不引入 Google Fonts（构建期无外网依赖），使用系统字体栈：
+      // 西文优先 system-ui / 系统无衬线体，中文回退到 PingFang / 微软雅黑 / 思源黑体
       fontFamily: {
-        sans: ['var(--font-inter)', 'var(--font-sans-cn)', 'system-ui', 'sans-serif'],
+        sans: [
+          'system-ui',
+          '-apple-system',
+          'Segoe UI',
+          'Roboto',
+          'Helvetica Neue',
+          'Arial',
+          'PingFang SC',
+          'Hiragino Sans GB',
+          'Microsoft YaHei',
+          'Noto Sans SC',
+          'sans-serif',
+        ],
       },
       screens: {
         sm: '768px',

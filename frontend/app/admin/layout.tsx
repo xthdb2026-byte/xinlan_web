@@ -19,11 +19,9 @@ import {
   Settings,
   PanelBottomOpen,
   ExternalLink,
-  FolderDown,
   Home,
   ScrollText,
   GalleryHorizontal,
-  Link2,
   Users,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -32,14 +30,13 @@ const menuItems = [
   { href: '/admin', label: '仪表盘', icon: LayoutDashboard },
   { href: '/admin/news', label: '新闻管理', icon: Newspaper },
   { href: '/admin/products', label: '产品管理', icon: Package },
-  { href: '/admin/products/documents', label: '资料文档', icon: FolderDown },
   { href: '/admin/solutions', label: '方案管理', icon: Lightbulb },
   { href: '/admin/jobs', label: '职位管理', icon: Briefcase },
   { href: '/admin/media', label: '媒体库', icon: Image },
   { href: '/admin/logos', label: 'Logo 管理', icon: Settings },
   { href: '/admin/page-configs', label: '页面配置', icon: Home },
   { href: '/admin/banners', label: '轮播 Banner', icon: GalleryHorizontal },
-  { href: '/admin/friend-links', label: '友情链接', icon: Link2 },
+  // 友情链接（FooterLink）与底部联系信息统一由「底部内容」页的「链接管理」维护
   { href: '/admin/footer', label: '底部内容', icon: PanelBottomOpen },
   { href: '/admin/messages', label: '留言管理', icon: MessageSquare },
   { href: '/admin/applications', label: '投递管理', icon: FileText },
