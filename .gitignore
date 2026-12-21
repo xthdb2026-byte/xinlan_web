@@ -10,6 +10,9 @@ release/
 .env
 .env.local
 .env.*.local
+# 部署文档要求复制得到的生产/开发环境文件，禁止入库
+.env.production
+.env.development
 
 # 运行时
 logs/
