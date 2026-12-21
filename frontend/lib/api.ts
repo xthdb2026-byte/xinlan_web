@@ -17,6 +17,8 @@ import type {
   DashboardStats,
   PaginatedAdminList,
   AdminUser,
+  ProductDocumentItem,
+  ProductDocumentInput,
 } from './types';
 
 // 浏览器端与服务端 SSR 的可达地址不同，必须分开解析，否则 Docker 部署下
@@ -324,7 +326,43 @@ export async function disableTwoFactor(data: {
   });
 }
 
-// ---- 产品资料文档上传 ----
+// ---- 产品资料文档后台接口 ----
+// 注意：该模块列表返回 **嵌套分页** { items, pagination }（与 /admin/products 的扁平结构不同），
+// 不能用 getAdminList()，否则会丢掉 pagination.total。
+export async function getAdminProductDocuments(params?: {
+  page?: number;
+  pageSize?: number;
+  productId?: number;
+}): Promise<PaginatedData<ProductDocumentItem>> {
+  const query = new URLSearchParams();
+  query.set('page', String(params?.page ?? 1));
+  query.set('pageSize', String(params?.pageSize ?? 20));
+  if (params?.productId) query.set('productId', String(params.productId));
+  return adminRequest<PaginatedData<ProductDocumentItem>>(`/product-documents?${query.toString()}`);
+}
+
+export async function createProductDocument(data: ProductDocumentInput): Promise<ProductDocumentItem> {
+  return adminRequest<ProductDocumentItem>('/product-documents', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function updateProductDocument(
+  id: number,
+  data: ProductDocumentInput,
+): Promise<ProductDocumentItem> {
+  return adminRequest<ProductDocumentItem>(`/product-documents/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function deleteProductDocument(id: number): Promise<{ ok: boolean }> {
+  return adminRequest<{ ok: boolean }>(`/product-documents/${id}`, { method: 'DELETE' });
+}
+
+// ---- 产品资料文档上传（文件存储，不建记录） ----
 // 注意：上传接口只返回文件元信息，**不含 id**（文档记录需另调 POST /admin/product-documents 创建）。
 export interface ProductDocumentUploadResult {
   fileName: string;

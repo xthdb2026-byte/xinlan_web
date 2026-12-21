@@ -147,6 +147,47 @@ export interface PaginatedAdminList<T> {
   pageSize: number;
 }
 
+// ==================== 产品资料文档 ====================
+export type ProductDocumentCategory = 'whitepaper' | 'manual' | 'driver' | 'sdk' | 'datasheet' | 'other';
+
+/** 与后端 ProductDocument 模型一致（后端列表接口返回 { items, pagination } 嵌套分页） */
+export interface ProductDocumentItem {
+  id: number;
+  productId: number;
+  title: string;
+  description?: string | null;
+  category: ProductDocumentCategory;
+  fileName: string;
+  fileUrl: string;
+  fileType: string;
+  fileSize: number;
+  downloadCount: number;
+  version?: string | null;
+  sortOrder: number;
+  status: 'active' | 'inactive';
+  publishedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  product?: { id: number; name: string; slug: string };
+}
+
+/** POST/PUT /admin/product-documents 的请求体（字段与后端 documentSchema 对齐） */
+export interface ProductDocumentInput {
+  productId: number;
+  title: string;
+  description?: string | null;
+  category: ProductDocumentCategory;
+  fileName: string;
+  fileUrl: string;
+  fileType: string;
+  fileSize: number;
+  version?: string | null;
+  sortOrder: number;
+  status: 'active' | 'inactive';
+  publishedAt?: string | null;
+}
+
+
 export interface DashboardStats {
   counts: {
     news: number;
