@@ -389,6 +389,7 @@ docker compose exec frontend sh
 | 变量名 | 必填 | 默认值 | 说明 |
 |--------|------|--------|------|
 | `DATABASE_URL` | 是 | `file:./prisma/prod.db` | SQLite 数据库文件路径。MySQL 示例：`mysql://user:pass@host:3306/dbname` |
+| `SQLITE_BUSY_TIMEOUT_MS` | 否 | `5000` | SQLite 写锁等待毫秒数；启动时自动设置 `journal_mode=WAL` |
 | `JWT_SECRET` | **是** | - | JWT 签名密钥，**必须**修改为强随机字符串。生成命令：`openssl rand -hex 32` |
 | `JWT_EXPIRES_IN` | 否 | `7d` | JWT 过期时间，支持 `7d`/`12h`/`30m` 等格式 |
 | `PORT` | 否 | `3001` | 后端服务监听端口 |
@@ -663,7 +664,7 @@ docker compose exec backend npx tsx prisma/seed.ts
 - 产品资料文档（pdf/doc/zip 等）：50MB
 - JSON 请求体：10MB
 
-**解决**：将 Nginx 的 `client_max_body_size` 设为 **50m**（≥ 后端文档上限），确认已应用：
+**解决**：将 Nginx 的 `client_max_body_size` 设为 **60m**（≥ 后端文档上限 50MB，余量留给 multipart 边界与表单开销），确认已应用：
 
 ```bash
 # 检查 Nginx 配置
@@ -671,12 +672,12 @@ sudo nginx -t
 sudo nginx -s reload
 
 # 或在 Nginx 配置的 server 块中添加
-# client_max_body_size 50m;
+# client_max_body_size 60m;
 ```
 
 > **生产需人工同步**：仓库中的 `deploy/nginx.conf.example` 只是模板，不会自动生效。
 > 已部署服务器（含 Docker 内独立 Nginx、阿里云 SLB/WAF）必须人工把
-> `client_max_body_size` 调整为 `50m` 并 reload；SLB/WAF 还有各自的上传大小限制，需一并在控制台确认。
+> `client_max_body_size` 调整为 `60m` 并 reload；SLB/WAF 还有各自的上传大小限制，需一并在控制台确认。
 
 ### Q5：数据库文件丢失（Docker）
 
@@ -788,20 +789,27 @@ docker compose up -d --build
 
 ### 10.2 数据库备份
 
+后端启动时会自动开启 SQLite WAL（`journal_mode=WAL` + `busy_timeout`，见 `backend/src/lib/prisma.ts`），
+数据库实际由 `prod.db`、`prod.db-wal`、`prod.db-shm` 共同组成。
+**禁止直接 `cp prod.db` 或 `cat prod.db`**：WAL 中已提交但尚未合并的数据会丢失，且可能拷到不一致状态。
+必须使用 sqlite3 的 `.backup` 生成一致性快照：
+
 ```bash
 # 创建备份目录
 mkdir -p /opt/backups
 
-# 备份 SQLite 数据库
-cp /opt/xinlan_web/backend/prisma/prod.db /opt/backups/prod-$(date +%Y%m%d).db
+# 手动备份（一致性快照，自动包含 WAL 中已提交的数据）
+sqlite3 /opt/xinlan_web/backend/prisma/prod.db ".backup '/opt/backups/prod-$(date +%Y%m%d).db'"
 
 # 设置定时备份（每天凌晨 3 点）
 crontab -e
 # 添加：
-0 3 * * * cp /opt/xinlan_web/backend/prisma/prod.db /opt/backups/prod-$(date +\%Y\%m\%d).db
+0 3 * * * sqlite3 /opt/xinlan_web/backend/prisma/prod.db ".backup '/opt/backups/prod-$(date +\%Y\%m\%d).db'"
 
-# Docker 方案
-docker compose exec backend cat /app/data/prod.db > /opt/backups/prod-$(date +%Y%m%d).db
+# Docker 方案（运行镜像已内置 sqlite3）
+docker compose exec backend sqlite3 /app/data/prod.db ".backup '/app/data/prod-backup.db'"
+docker cp "$(docker compose ps -q backend):/app/data/prod-backup.db" /opt/backups/prod-$(date +%Y%m%d).db
+docker compose exec backend rm -f /app/data/prod-backup.db
 ```
 
 ### 10.3 日志管理

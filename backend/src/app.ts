@@ -9,7 +9,7 @@ import { notFound, errorHandler } from './middleware/error';
 import { globalLimiter, internalLimiter, isLoopbackIp } from './middleware/rateLimit';
 import { MAX_JSON_BODY_BYTES } from './config/limits';
 import logger from './utils/logger';
-import { prisma } from './lib/prisma';
+import { prisma, initDatabase } from './lib/prisma';
 import newsRoutes from './routes/news';
 import productsRoutes from './routes/products';
 import solutionsRoutes from './routes/solutions';
@@ -126,9 +126,19 @@ app.use(errorHandler);
 
 // 测试环境（supertest 直接挂载 app）不自动监听端口，避免端口冲突
 if (process.env.NODE_ENV !== 'test') {
-  app.listen(PORT, () => {
-    logger.info(`🚀 新蓝恒成 API 服务已启动: http://localhost:${PORT}`);
-  });
+  // 启动前先设置 SQLite WAL / busy_timeout，失败则直接退出（避免无提示地带病运行）
+  initDatabase()
+    .then(() => {
+      app.listen(PORT, () => {
+        logger.info(`🚀 新蓝恒成 API 服务已启动: http://localhost:${PORT}`);
+      });
+    })
+    .catch((err) => {
+      logger.error(
+        `[Startup] 数据库初始化失败：${err instanceof Error ? err.message : String(err)}`,
+      );
+      process.exit(1);
+    });
 }
 
 export default app;

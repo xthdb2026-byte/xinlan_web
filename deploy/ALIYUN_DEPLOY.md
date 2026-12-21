@@ -437,11 +437,13 @@ sudo systemctl restart sshd
 
 ### 11.5 数据库备份
 
-本项目用 SQLite 单文件，定时快照 + OSS 双保险：
+本项目用 SQLite 单文件，且服务启动时已开启 WAL（`journal_mode=WAL`），
+**不能直接上传/拷贝 `prod.db`**（会丢失 `prod.db-wal` 中未合并的数据），
+需先用 sqlite3 `.backup` 生成一致性快照再上传：
 
 ```bash
 # crontab -e 添加每日 3 点备份到 OSS
-0 3 * * * /usr/bin/ossutil cp /opt/xinlan_web/backend/prisma/prod.db oss://xinlan-backups/prod-$(date +\%Y\%m\%d).db
+0 3 * * * sqlite3 /opt/xinlan_web/backend/prisma/prod.db ".backup '/tmp/xinlan-prod.db'" && /usr/bin/ossutil cp /tmp/xinlan-prod.db oss://xinlan-backups/prod-$(date +\%Y\%m\%d).db
 ```
 
 ---
@@ -568,7 +570,7 @@ sudo find / -type f -size +500M 2>/dev/null   # 找大文件
 Nginx 默认上传上限 1 MB，后端图片上限 5MB、产品文档上限 50MB（`backend/src/config/limits.ts`）。
 编辑配置与后端最大上限对齐：
 ```nginx
-client_max_body_size 50m;
+client_max_body_size 60m;
 ```
 重载 `sudo nginx -s reload`。若使用阿里云 SLB/WAF，还需在控制台同步调大上传限制。
 

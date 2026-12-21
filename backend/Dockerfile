@@ -33,8 +33,8 @@ RUN npm run build
 # 仅保留生产依赖与运行时文件
 FROM node:20-alpine AS runner
 
-# sharp 在 Alpine 运行时需要这些库
-RUN apk add --no-cache libc6-compat vips-dev
+# sharp 在 Alpine 运行时需要这些库；sqlite 提供 sqlite3 CLI，用于 WAL 模式下的 .backup 备份
+RUN apk add --no-cache libc6-compat vips-dev sqlite
 
 WORKDIR /app
 

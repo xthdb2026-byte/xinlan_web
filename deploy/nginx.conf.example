@@ -47,8 +47,9 @@ server {
     listen [::]:80;
 
     # 客户端上传文件大小限制：必须 ≥ 后端 MAX_DOCUMENT_UPLOAD_BYTES（backend/src/config/limits.ts，50MB）
-    # 修改任一处时请同步另一处与 DEPLOY.md；仅调整本文件不会影响已部署的生产 Nginx，需人工 reload。
-    client_max_body_size 50m;
+    # 取 60m 给 multipart 边界、表单字段等开销留出余量；修改任一处时需同步另一处与 DEPLOY.md。
+    # 仅调整本文件不会影响已部署的生产 Nginx，需人工 reload。
+    client_max_body_size 60m;
 
     # 安全响应头
     add_header X-Frame-Options "SAMEORIGIN" always;

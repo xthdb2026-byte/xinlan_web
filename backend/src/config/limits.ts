@@ -1,7 +1,8 @@
 /**
  * 上传与请求体大小上限（单一事实来源）
  * 注意：Nginx 的 client_max_body_size 必须 ≥ MAX_DOCUMENT_UPLOAD_BYTES，
- * 修改本文件后需同步 deploy/nginx.conf.example 与 DEPLOY.md / deploy/ALIYUN_DEPLOY.md。
+ * 示例配置取 60m（给 multipart 边界/表单开销留余量）；修改本文件后需同步
+ * deploy/nginx.conf.example 与 DEPLOY.md / deploy/ALIYUN_DEPLOY.md。
  */
 export const MB = 1024 * 1024;
 
