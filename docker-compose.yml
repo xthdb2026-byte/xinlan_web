@@ -52,8 +52,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        # 构建时注入后端 API 地址（NEXT_PUBLIC_* 仅在构建时生效）
-        - NEXT_PUBLIC_API_BASE=${NEXT_PUBLIC_API_BASE:-http://localhost:3001/api}
+        # 浏览器侧 API 基址（对外地址）。留空则使用同源 /api，由 next.config rewrites 代理到后端
+        - NEXT_PUBLIC_API_BASE=${NEXT_PUBLIC_API_BASE:-}
+        # 服务端 SSR 与 /api 同源代理的后端容器内地址（rewrites 在构建时求值，故需构建参数）
+        - API_INTERNAL_BASE=${API_INTERNAL_BASE:-http://backend:3001}
     container_name: xinlan-frontend
     restart: unless-stopped
     ports:
@@ -62,6 +64,8 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
+      # 服务端 SSR 直连后端容器（服务端专用，不会进入浏览器包）
+      - API_INTERNAL_BASE=${API_INTERNAL_BASE:-http://backend:3001}
     depends_on:
       backend:
         condition: service_healthy

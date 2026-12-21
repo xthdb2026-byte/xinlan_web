@@ -1,8 +1,12 @@
 import type { MetadataRoute } from 'next';
+import { normalizeApiBase } from '@/lib/api';
 
-// sitemap 在 SSR 构建阶段执行，始终走后端直连（127.0.0.1:3001 或 NEXT_PUBLIC_API_BASE）。
+// sitemap 在服务端执行，始终走后端直连：
+// 优先容器内地址 API_INTERNAL_BASE，其次兼容 NEXT_PUBLIC_API_BASE，最后本机 127.0.0.1:3001。
 // 不使用同源代理，因为构建时 browser window 不存在。
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || 'http://127.0.0.1:3001/api';
+const API_BASE =
+  normalizeApiBase(process.env.API_INTERNAL_BASE || process.env.NEXT_PUBLIC_API_BASE) ||
+  'http://127.0.0.1:3001/api';
 const SITE_URL = 'https://xinlanhengcheng.com';
 
 type NewsItem = {

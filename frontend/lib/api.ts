@@ -18,17 +18,37 @@ import type {
   PaginatedAdminList,
 } from './types';
 
-// 首选同源 /api（由 next.config rewrites 代理到后端），彻底规避 CORS/Mixed Content。
-// NEXT_PUBLIC_API_BASE 只在"前后端完全分离部署、无反向代理"时显式配置。
-function resolveApiBase(): string {
-  const fromEnv = process.env.NEXT_PUBLIC_API_BASE;
-  if (fromEnv) return fromEnv.replace(/\/$/, '');
-  if (typeof window !== 'undefined') {
-    // 浏览器端：同源部署最安全，自动适配 http/https + 当前 host
-    return `${window.location.origin}/api`;
+// 浏览器端与服务端 SSR 的可达地址不同，必须分开解析，否则 Docker 部署下
+// 容器内的 127.0.0.1/localhost 并不是后端所在位置（后端是独立容器 backend:3001）。
+//   - 浏览器：NEXT_PUBLIC_API_BASE（对外地址，构建时内联）优先；未配置则走同源 /api，
+//     由 next.config rewrites 代理到后端，彻底规避 CORS/Mixed Content。
+//   - 服务端：API_INTERNAL_BASE（容器内/内网地址，运行时读取，不会打进浏览器包）优先；
+//     其次兼容旧配置 NEXT_PUBLIC_API_BASE；最后回退 127.0.0.1:3001（本地开发）。
+// 变量值既可以写完整 API 根（http://backend:3001/api），也可以只写源地址
+// （http://backend:3001），后者会自动补 /api。
+export function normalizeApiBase(raw?: string): string {
+  const trimmed = (raw ?? '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    // 仅当只给了源地址（无路径）时补 /api，避免破坏自定义路径
+    if (!parsed.pathname || parsed.pathname === '/') return `${parsed.origin}/api`;
+  } catch {
+    /* 非绝对地址，原样使用 */
   }
-  // SSR 阶段：窗口不可用时，回退到 127.0.0.1:3001（本机开发/standalone 部署）
-  return 'http://127.0.0.1:3001/api';
+  return trimmed;
+}
+
+export function resolveApiBase(): string {
+  if (typeof window !== 'undefined') {
+    // 浏览器端：对外地址优先，否则同源部署（自动适配 http/https + 当前 host）
+    return normalizeApiBase(process.env.NEXT_PUBLIC_API_BASE) || `${window.location.origin}/api`;
+  }
+  // 服务端 SSR：优先容器内服务地址；未配置时兼容旧的 NEXT_PUBLIC_API_BASE
+  const serverBase = normalizeApiBase(
+    process.env.API_INTERNAL_BASE || process.env.NEXT_PUBLIC_API_BASE,
+  );
+  return serverBase || 'http://127.0.0.1:3001/api';
 }
 
 // 动态读取，避免模块加载时 cache 导致测试 env 变更不生效

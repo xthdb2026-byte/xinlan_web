@@ -3,8 +3,11 @@
 # 多阶段构建以减小最终镜像体积
 # ============================================================
 
-# ---- 构建参数：后端 API 地址（构建时注入 NEXT_PUBLIC_* 变量） ----
-ARG NEXT_PUBLIC_API_BASE=http://localhost:3001/api
+# ---- 构建参数：API 地址 ----
+# NEXT_PUBLIC_API_BASE：浏览器侧对外地址（构建时内联，留空则走同源 /api 由 rewrites 代理）
+# API_INTERNAL_BASE：服务端 SSR / rewrites 代理的容器内后端地址（如 http://backend:3001）
+ARG NEXT_PUBLIC_API_BASE=
+ARG API_INTERNAL_BASE=
 
 # ==================== 阶段 1: deps ====================
 # 安装依赖，利用层缓存：package.json 未变时跳过 npm install
@@ -32,9 +35,12 @@ COPY --from=deps /app/node_modules ./node_modules
 # 复制源码
 COPY . .
 
-# 通过 ARG 注入构建时变量（NEXT_PUBLIC_* 必须在 build 阶段可用）
+# 通过 ARG 注入构建时变量（NEXT_PUBLIC_* 必须在 build 阶段可用；
+# API_INTERNAL_BASE 在 build 阶段用于生成 /api rewrites 的代理目标）
 ARG NEXT_PUBLIC_API_BASE
+ARG API_INTERNAL_BASE
 ENV NEXT_PUBLIC_API_BASE=${NEXT_PUBLIC_API_BASE}
+ENV API_INTERNAL_BASE=${API_INTERNAL_BASE}
 ENV NEXT_TELEMETRY_DISABLED=1
 
 # 关闭 ESLint / 类型检查以加速构建（CI 已单独校验）
@@ -55,6 +61,10 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
+
+# 运行时 SSR 直连后端容器（服务端专用变量，不会进入浏览器包），由构建参数/编排注入
+ARG API_INTERNAL_BASE=""
+ENV API_INTERNAL_BASE=${API_INTERNAL_BASE}
 
 # 创建非 root 用户运行应用，提升安全性
 RUN addgroup --system --gid 1001 nodejs \

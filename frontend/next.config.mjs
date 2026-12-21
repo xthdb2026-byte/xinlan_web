@@ -35,24 +35,24 @@ const nextConfig = {
   compress: true,
   // 代理 /uploads 和 /api 到后端，避免跨域 + 提供同源默认回退
   async rewrites() {
-    // 后端 base URL：读取 NEXT_PUBLIC_API_BASE 或默认值
-    // NEXT_PUBLIC_API_BASE 支持以下格式：
-    //   - http://127.0.0.1:3001/api → 解析为 http://127.0.0.1:3001
-    //   - http://127.0.0.1:3001    → 直接使用
+    // 代理目标（后端地址）：优先服务端专用 API_INTERNAL_BASE（Docker 下为 http://backend:3001），
+    // 其次兼容 NEXT_PUBLIC_API_BASE，最后回退本机 127.0.0.1:3001。
+    // 注意：rewrites 在 next build 时求值并写入产物，Docker 镜像必须在构建时传入 API_INTERNAL_BASE。
+    const envVal = process.env.API_INTERNAL_BASE || process.env.NEXT_PUBLIC_API_BASE || '';
+    // 支持格式：
+    //   - http://backend:3001/api → 解析为 http://backend:3001
+    //   - http://backend:3001     → 直接使用
     //   - 空 / 未设置              → 默认 http://127.0.0.1:3001
-    const envVal = process.env.NEXT_PUBLIC_API_BASE ?? '';
-    let upstream = 'http://127.0.0.1:3001';
-    if (envVal) {
-      upstream = envVal.replace(/\/api\/?$/, '').replace(/\/$/, '');
-    }
+    const upstream = envVal ? envVal.trim().replace(/\/api\/?$/, '').replace(/\/$/, '') : '';
+    const target = upstream || 'http://127.0.0.1:3001';
     return [
       {
         source: '/api/:path*',
-        destination: `${upstream}/api/:path*`,
+        destination: `${target}/api/:path*`,
       },
       {
         source: '/uploads/:path*',
-        destination: `${upstream}/uploads/:path*`,
+        destination: `${target}/uploads/:path*`,
       },
     ];
   },

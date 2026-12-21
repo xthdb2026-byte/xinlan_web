@@ -181,7 +181,7 @@ export default function AdminBannersPage() {
           </div>
         ) : items.length === 0 ? (
           <div className="py-20 text-center text-sm text-ink-400">
-            暂无 Banner，点击右上角"新建 Banner"创建
+            暂无 Banner，点击右上角“新建 Banner”创建
           </div>
         ) : (
           <div className="overflow-x-auto">
