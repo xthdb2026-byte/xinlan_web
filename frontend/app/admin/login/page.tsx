@@ -10,6 +10,9 @@ import type { AdminUser } from '@/lib/types';
 export default function AdminLoginPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  // 2FA：后端返回 TWO_FA_REQUIRED 后进入第二步，要求输入 6 位 TOTP
+  const [totpCode, setTotpCode] = useState('');
+  const [needTotp, setNeedTotp] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [existingUser, setExistingUser] = useState<AdminUser | null>(null);
@@ -67,11 +70,16 @@ export default function AdminLoginPage() {
       setError(`请等待 ${formatCountdown(rateLimitCountdown)} 后再尝试登录，避免持续请求被继续限制。`);
       return;
     }
+    // 2FA 第二步：验证码必须是 6 位数字，前端先拦一次
+    if (needTotp && !/^\d{6}$/.test(totpCode.trim())) {
+      setError('请输入身份验证器 App 中显示的 6 位动态验证码');
+      return;
+    }
     setError('');
     setLoading(true);
 
     try {
-      await login(username.trim(), password);
+      await login(username.trim(), password, needTotp ? totpCode.trim() : undefined);
       // 改为 window.location.assign 硬跳转：
       //  ① 避免 Next.js App Router client-side 替换时 Document 层的 RSC prefetch 被 cancel 产生 ERR_ABORTED 噪声
       //  ② 强制重新拉取 /admin 的 RSC payload，确保已登录状态下 AuthProvider 不会因 render 竞争而继续渲染 null
@@ -96,11 +104,19 @@ export default function AdminLoginPage() {
         const mins = e.details?.remainingMinutes ?? 15;
         setError(`账号已临时锁定：连续登录失败次数过多。请 ${mins} 分钟后再试，或联系管理员解锁。`);
       } else if (e.code === 'TWO_FA_REQUIRED') {
-        setError('该账户已开启双因素认证（2FA），请输入 TOTP 动态验证码。若需临时关闭，请联系管理员。');
+        // 进入 2FA 第二步：不当作错误，展示验证码输入框
+        setNeedTotp(true);
+        setError('');
+      } else if (e.code === 'TWO_FA_MISCONFIGURED') {
+        setError('该账号 2FA 配置异常（缺少密钥），请联系系统管理员重置双因素认证。');
       } else if (e.code === 'INVALID_CREDENTIALS') {
         const left = e.details?.attemptsLeft;
         const suffix = typeof left === 'number' ? `（剩余尝试次数：${left}，连续 3 次失败将临时锁定 15 分钟）` : '';
-        setError(`${e.message ?? '用户名或密码错误'}${suffix}`);
+        setError(
+          needTotp
+            ? `动态验证码或密码错误，请核对后重试${suffix}`
+            : `${e.message ?? '用户名或密码错误'}${suffix}`,
+        );
       } else if (e.code === 'WEAK_PASSWORD') {
         const list = e.details?.errors?.join('；') ?? '请按提示修改密码';
         setError(`新密码不符合复杂度要求：${list}`);
@@ -238,6 +254,42 @@ export default function AdminLoginPage() {
               />
             </div>
 
+            {/* 2FA 第二步：TOTP 动态验证码 */}
+            {needTotp && (
+              <div>
+                <label htmlFor="totpCode" className="mb-2 block text-sm font-medium text-ink-700">
+                  动态验证码（2FA）
+                </label>
+                <input
+                  id="totpCode"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  autoFocus
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="请输入 6 位验证码"
+                  className="w-full rounded-xl border border-ink-200 bg-ink-50/40 px-4 py-3 text-center font-mono text-lg tracking-[0.4em] text-ink-800 transition-colors placeholder:font-sans placeholder:text-base placeholder:tracking-normal placeholder:text-ink-400 focus:border-brand-400 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-100"
+                  disabled={loading}
+                />
+                <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-400">
+                  <span>打开身份验证器 App（Google Authenticator / 1Password 等）查看验证码</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNeedTotp(false);
+                      setTotpCode('');
+                      setError('');
+                    }}
+                    className="shrink-0 text-brand transition-colors hover:text-brand-700 hover:underline"
+                  >
+                    返回上一步
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* 登录按钮：与 Logo 蓝色主色一致（brand） + 限流倒计时禁用提示 */}
             <button
               type="submit"
@@ -257,7 +309,7 @@ export default function AdminLoginPage() {
               ) : (
                 <>
                   <LogIn className="h-5 w-5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
-                  登录
+                  {needTotp ? '验证并登录' : '登录'}
                 </>
               )}
             </button>

@@ -24,6 +24,7 @@ import {
   getMediaUrl,
 } from '@/lib/api';
 import type { LogoItem, AuditLogItem, CurrentLogo } from '@/lib/types';
+import { LOGO_ACCEPT, IMAGE_SIZE_LABEL, validateImageFile } from '@/lib/upload';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -96,14 +97,10 @@ export default function AdminLogoPage() {
     setError('');
     try {
       for (const file of Array.from(files)) {
-        // 验证文件类型
-        const validTypes = ['image/png', 'image/jpeg', 'image/svg+xml', 'image/webp', 'image/gif'];
-        if (!validTypes.includes(file.type)) {
-          setError(`文件 "${file.name}" 格式不支持，仅支持 png/jpg/svg/webp/gif`);
-          continue;
-        }
-        if (file.size > 5 * 1024 * 1024) {
-          setError(`文件 "${file.name}" 超过 5MB 限制`);
+        // 选中即校验（体积/格式），不合法文件跳过并提示
+        const message = validateImageFile(file, { allowSvg: true });
+        if (message) {
+          setError(message);
           continue;
         }
         await uploadLogo(file);
@@ -204,7 +201,7 @@ export default function AdminLogoPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".png,.jpg,.jpeg,.svg,.webp,.gif,image/*"
+            accept={LOGO_ACCEPT}
             className="hidden"
             onChange={(e) => handleFileChange(e.target.files)}
           />
@@ -365,7 +362,7 @@ export default function AdminLogoPage() {
             <p className="mt-1 text-xs text-ink-400">
               支持 PNG / JPG / SVG / WEBP / GIF
             </p>
-            <p className="mt-1 text-xs text-ink-400">最大 5MB</p>
+            <p className="mt-1 text-xs text-ink-400">最大 {IMAGE_SIZE_LABEL}</p>
           </div>
 
           <div className="rounded-lg bg-ink-50 p-3 text-xs text-ink-500">

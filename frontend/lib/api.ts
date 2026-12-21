@@ -16,6 +16,7 @@ import type {
   LoginResponse,
   DashboardStats,
   PaginatedAdminList,
+  AdminUser,
 } from './types';
 
 // 浏览器端与服务端 SSR 的可达地址不同，必须分开解析，否则 Docker 部署下
@@ -270,13 +271,84 @@ export async function logout(): Promise<{ ok: boolean }> {
   });
 }
 
-export async function getCurrentUser(): Promise<{ user: { id: number; username: string; role: string } }> {
-  return request('/auth/me', { credentials: 'include' });
+export async function getCurrentUser(): Promise<{ user: AdminUser }> {
+  // /auth/me 约定返回 twoFactorEnabled（后端补齐前该字段可能缺失，故 AdminUser 中为可选）
+  return request<{ user: AdminUser }>('/auth/me', { credentials: 'include' });
+}
+
+// ---- 账号自助：修改自己的密码 ----
+// 后端曾有两个改密接口：PATCH /auth/user/password（oldPassword）与 POST /auth/password/change（currentPassword）。
+// 前端统一只使用后者，字段名固定为 currentPassword，避免两套字段名混用。
+export async function changeOwnPassword(data: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<{ ok: boolean; score?: number; warnings?: string[] }> {
+  return authRequest('/auth/password/change', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ---- 双因素认证（TOTP） ----
+export interface TwoFactorSetupResult {
+  secret: string;
+  qrDataUrl: string;
+  otpauth: string;
+  note?: string;
+}
+
+/** 生成 2FA 密钥与二维码（仅管理员；调用后该账号处于"待验证"状态，需 verify 才真正启用） */
+export async function getTwoFactorSetup(): Promise<TwoFactorSetupResult> {
+  return authRequest('/auth/2fa/setup');
+}
+
+/** 验证一次性验证码并启用 2FA */
+export async function verifyTwoFactor(data: {
+  password: string;
+  totpCode: string;
+}): Promise<{ ok: boolean; twoFactorEnabled: boolean }> {
+  return authRequest('/auth/2fa/verify', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+/** 关闭 2FA（已启用时需同时提供 TOTP 验证码） */
+export async function disableTwoFactor(data: {
+  password: string;
+  totpCode?: string;
+}): Promise<{ ok: boolean; twoFactorEnabled: boolean }> {
+  return authRequest('/auth/2fa/disable', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+// ---- 产品资料文档上传 ----
+// 注意：上传接口只返回文件元信息，**不含 id**（文档记录需另调 POST /admin/product-documents 创建）。
+export interface ProductDocumentUploadResult {
+  fileName: string;
+  fileUrl: string;
+  fileType: string;
+  fileSize: number;
+}
+
+export async function uploadProductDocument(file: File): Promise<ProductDocumentUploadResult> {
+  const formData = new FormData();
+  formData.append('file', file);
+  return adminRequest<ProductDocumentUploadResult>('/product-documents/upload', {
+    method: 'POST',
+    body: formData,
+  });
 }
 
 // ==================== Admin API ====================
 
-function adminRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+/**
+ * 需要登录态、但路径不在 /api/admin 下的接口（如已收紧鉴权的 /api/media）。
+ * 与 adminRequest 共用 Bearer token + cookie 策略，仅不追加 /admin 前缀。
+ */
+function authRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null;
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers: Record<string, string> = {
@@ -284,7 +356,11 @@ function adminRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
     ...(options.headers as Record<string, string>),
   };
   if (token) headers.Authorization = `Bearer ${token}`;
-  return request<T>(`/admin${path}`, { ...options, headers, credentials: 'include' });
+  return request<T>(path, { ...options, headers, credentials: 'include' });
+}
+
+function adminRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  return authRequest<T>(`/admin${path}`, options);
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
@@ -355,7 +431,8 @@ export async function getMediaList(params?: {
   if (params?.page) query.set('page', String(params.page));
   if (params?.pageSize) query.set('pageSize', String(params.pageSize));
   const qs = query.toString();
-  return request<PaginatedData<MediaItem>>(`/media${qs ? `?${qs}` : ''}`);
+  // /api/media 列表已改为需要鉴权，必须携带 token（路径不在 /api/admin 下，用 authRequest）
+  return authRequest<PaginatedData<MediaItem>>(`/media${qs ? `?${qs}` : ''}`);
 }
 
 export async function uploadMedia(file: File): Promise<MediaItem> {

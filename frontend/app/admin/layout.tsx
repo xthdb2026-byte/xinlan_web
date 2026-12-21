@@ -22,6 +22,7 @@ import {
   Home,
   ScrollText,
   GalleryHorizontal,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
@@ -41,6 +42,7 @@ const menuItems = [
   { href: '/admin/messages', label: '留言管理', icon: MessageSquare },
   { href: '/admin/applications', label: '投递管理', icon: FileText },
   { href: '/admin/audit-logs', label: '操作日志', icon: ScrollText },
+  { href: '/admin/security', label: '安全设置', icon: ShieldCheck },
   { href: '/admin/users', label: '用户管理', icon: Users, adminOnly: true },
 ];
 

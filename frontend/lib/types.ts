@@ -124,6 +124,8 @@ export interface AdminUser {
   id: number;
   username: string;
   role: string;
+  // /auth/me 约定返回；后端补齐字段前可能缺失，故为可选
+  twoFactorEnabled?: boolean;
 }
 
 export interface LoginResponse {
@@ -134,6 +136,8 @@ export interface LoginResponse {
 export interface LoginPayload {
   username: string;
   password: string;
+  // 已开启 2FA 的账号登录时需带 6 位 TOTP 验证码
+  totpCode?: string;
 }
 
 export interface PaginatedAdminList<T> {

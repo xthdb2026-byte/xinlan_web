@@ -4,15 +4,10 @@ import Image from 'next/image';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Upload, Trash2, Copy, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { getMediaList, uploadMedia, deleteMedia, getMediaUrl } from '@/lib/api';
+import { IMAGE_ACCEPT, IMAGE_SIZE_LABEL, validateImageFile, formatFileSize } from '@/lib/upload';
 import type { MediaItem, PaginatedData } from '@/lib/types';
 
 const PAGE_SIZE = 12;
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 function formatDate(dateStr: string): string {
   try {
@@ -58,10 +53,25 @@ export default function AdminMediaPage() {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    // 选中即校验（体积/格式），不合法文件直接跳过并提示，避免无效上传请求
+    const invalid: string[] = [];
+    const valid: File[] = [];
+    for (const file of Array.from(files)) {
+      const message = validateImageFile(file);
+      if (message) invalid.push(message);
+      else valid.push(file);
+    }
+    if (invalid.length > 0) {
+      setError(invalid.join('；'));
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (valid.length === 0) return;
+    } else {
+      setError('');
+    }
+
     setUploading(true);
-    setError('');
     try {
-      for (const file of Array.from(files)) {
+      for (const file of valid) {
         await uploadMedia(file);
       }
       fetchData(page);
@@ -108,6 +118,9 @@ export default function AdminMediaPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <span className="mr-1 hidden text-xs text-ink-400 sm:inline">
+            支持 jpg/png/gif/webp，单张 ≤ {IMAGE_SIZE_LABEL}
+          </span>
           <button
             type="button"
             onClick={handleUploadClick}
@@ -124,7 +137,7 @@ export default function AdminMediaPage() {
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={IMAGE_ACCEPT}
             multiple
             className="hidden"
             onChange={handleFileChange}
@@ -189,7 +202,7 @@ export default function AdminMediaPage() {
                     {item.filename}
                   </p>
                   <div className="mt-1 flex items-center justify-between text-[11px] text-ink-400">
-                    <span>{formatSize(item.size)}</span>
+                    <span>{formatFileSize(item.size)}</span>
                     <span>{formatDate(item.createdAt)}</span>
                   </div>
                 </div>

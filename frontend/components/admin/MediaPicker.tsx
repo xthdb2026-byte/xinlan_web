@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Upload, Loader2, Check } from 'lucide-react';
 import Modal from './Modal';
 import { getMediaList, uploadMedia, getMediaUrl } from '@/lib/api';
+import { IMAGE_ACCEPT, IMAGE_SIZE_LABEL, validateImageFile } from '@/lib/upload';
 import type { MediaItem, PaginatedData } from '@/lib/types';
 
 const PAGE_SIZE = 12;
@@ -56,11 +57,26 @@ export default function MediaPicker({ open, multiple = false, onClose, onSelect 
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
+    // 选中即校验（体积/格式），不合法的文件跳过并提示
+    const invalid: string[] = [];
+    const valid: File[] = [];
+    for (const file of Array.from(files)) {
+      const message = validateImageFile(file);
+      if (message) invalid.push(message);
+      else valid.push(file);
+    }
+    if (invalid.length > 0) {
+      setError(invalid.join('；'));
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (valid.length === 0) return;
+    } else {
+      setError('');
+    }
+
     setUploading(true);
-    setError('');
     try {
       const uploaded: MediaItem[] = [];
-      for (const file of Array.from(files)) {
+      for (const file of valid) {
         const item = await uploadMedia(file);
         uploaded.push(item);
       }
@@ -141,11 +157,12 @@ export default function MediaPicker({ open, multiple = false, onClose, onSelect 
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/*"
+            accept={IMAGE_ACCEPT}
             multiple
             className="hidden"
             onChange={handleFileChange}
           />
+          <span className="text-xs text-ink-400">单张 ≤ {IMAGE_SIZE_LABEL}</span>
           {multiple && (
             <span className="text-sm text-ink-500">
               已选 <span className="font-semibold text-brand">{selectedIds.length}</span> 张
