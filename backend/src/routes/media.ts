@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { success, fail, paginate } from '../utils/response';
 import { authMiddleware, adminOnly } from '../middleware/auth';
+import { MAX_IMAGE_UPLOAD_BYTES, formatMB } from '../config/limits';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -16,7 +17,7 @@ const router = Router();
 const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp'];
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
+const MAX_FILE_SIZE = MAX_IMAGE_UPLOAD_BYTES;
 
 // 确保上传目录存在
 function ensureUploadDir(year: string, month: string): string {
@@ -77,7 +78,9 @@ function buildUrl(filepath: string): string {
   return `/uploads/${filepath}`;
 }
 
-// ==================== 公开接口 ====================
+// ==================== 媒体库列表（需登录） ====================
+// 媒体库属于后台资源：要求登录态，且不返回服务端存储路径 filepath（最小暴露原则）。
+// 公开页面只使用 /uploads/* 静态地址与业务表中的图片 URL，不依赖该接口。
 
 const listSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
@@ -85,7 +88,7 @@ const listSchema = z.object({
 });
 
 // GET /api/media - 媒体列表（分页，按创建时间倒序）
-router.get('/', async (req, res, next) => {
+router.get('/', authMiddleware, async (req, res, next) => {
   try {
     const { page, pageSize } = listSchema.parse(req.query);
 
@@ -94,12 +97,26 @@ router.get('/', async (req, res, next) => {
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * pageSize,
         take: pageSize,
+        // 显式白名单字段：不暴露 filepath/updatedAt 等服务端内部信息
+        select: {
+          id: true,
+          filename: true,
+          url: true,
+          mimeType: true,
+          size: true,
+          width: true,
+          height: true,
+          createdAt: true,
+        },
       }),
       prisma.media.count(),
     ]);
 
     paginate(res, items, total, page, pageSize);
   } catch (err) {
+    if (err instanceof z.ZodError) {
+      return fail(res, err.errors[0]?.message ?? '查询参数不合法', 400, 'INVALID_QUERY');
+    }
     logger.error(`[Media] List error - ${err instanceof Error ? err.message : String(err)}`);
     next(err);
   }
@@ -115,7 +132,7 @@ adminRouter.post('/upload', adminOnly, upload.single('file'), async (req, res, n
   try {
     if (!req.file) {
       logger.warn(`[Admin][Media] Upload failed - no file provided, by ${getOperator(req)}`);
-      return fail(res, '请选择要上传的文件', 400);
+      return fail(res, '请选择要上传的文件', 422, 'VALIDATION_ERROR');
     }
 
     const originalName = req.file.originalname;
@@ -156,14 +173,19 @@ adminRouter.post('/upload', adminOnly, upload.single('file'), async (req, res, n
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') {
         logger.warn(`[Admin][Media] Upload failed - file too large, by ${getOperator(req)}`);
-        return fail(res, '文件大小不能超过 5MB', 400);
+        return fail(
+          res,
+          `文件大小不能超过 ${formatMB(MAX_FILE_SIZE)}`,
+          413,
+          'PAYLOAD_TOO_LARGE',
+        );
       }
       logger.warn(`[Admin][Media] Upload multer error - ${err.message}, by ${getOperator(req)}`);
-      return fail(res, err.message, 400);
+      return fail(res, err.message, 400, 'UPLOAD_ERROR');
     }
     if (err instanceof Error && err.message.includes('仅支持')) {
       logger.warn(`[Admin][Media] Upload failed - invalid type, by ${getOperator(req)}`);
-      return fail(res, err.message, 400);
+      return fail(res, err.message, 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Media] Upload error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);

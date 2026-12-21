@@ -91,7 +91,7 @@ adminRouter.put('/contact', adminOnly, async (req, res, next) => {
     success(res, contact, 200);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 400);
+      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Footer] update contact - ${err instanceof Error ? err.message : String(err)}`);
     next(err);
@@ -131,7 +131,7 @@ adminRouter.post('/links', adminOnly, async (req, res, next) => {
     success(res, row, 201);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 400);
+      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
     }
     next(err);
   }
@@ -142,7 +142,7 @@ adminRouter.put('/links/:id', adminOnly, async (req, res, next) => {
   const operator = getOperator(req);
   try {
     const id = Number(req.params.id);
-    if (!Number.isFinite(id) || id <= 0) return fail(res, '无效ID', 400);
+    if (!Number.isFinite(id) || id <= 0) return fail(res, '无效ID', 400, 'INVALID_ID');
     const data = linkSchema.partial().parse(req.body);
     const exists = await prisma.footerLink.findUnique({ where: { id } });
     if (!exists) return fail(res, '链接不存在', 404);
@@ -152,7 +152,7 @@ adminRouter.put('/links/:id', adminOnly, async (req, res, next) => {
     success(res, row);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 400);
+      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
     }
     next(err);
   }
@@ -177,7 +177,7 @@ adminRouter.delete('/links/:id', adminOnly, async (req, res, next) => {
   const operator = getOperator(req);
   try {
     const id = Number(req.params.id);
-    if (!Number.isFinite(id) || id <= 0) return fail(res, '无效ID', 400);
+    if (!Number.isFinite(id) || id <= 0) return fail(res, '无效ID', 400, 'INVALID_ID');
     const exists = await prisma.footerLink.findUnique({ where: { id } });
     if (!exists) return fail(res, '链接不存在', 404);
     await prisma.footerLink.delete({ where: { id } });

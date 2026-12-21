@@ -6,7 +6,8 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import { notFound, errorHandler } from './middleware/error';
-import { globalLimiter } from './middleware/rateLimit';
+import { globalLimiter, internalLimiter, isLoopbackIp } from './middleware/rateLimit';
+import { MAX_JSON_BODY_BYTES } from './config/limits';
 import logger from './utils/logger';
 import { prisma } from './lib/prisma';
 import newsRoutes from './routes/news';
@@ -26,8 +27,16 @@ import pageConfigRoutes from './routes/pageConfigs';
 const app = express();
 const PORT = process.env.PORT ?? 3001;
 
-// 信任反向代理：确保 rate-limit、登录日志与锁定计数基于真实客户端 IP 生效
-app.set('trust proxy', 1);
+// 信任反向代理：仅当直连对端是本机/内网（Nginx、Docker 网桥）时才采信 X-Forwarded-For，
+// 防止公网客户端直连后端时伪造 XFF 冒充内网 IP 绕过限流。
+// 若 Nginx 与后端跨主机部署，需把 Nginx 出口 IP 加入 TRUST_PROXY_IPS（逗号分隔）。
+const extraTrustedProxies = new Set(
+  (process.env.TRUST_PROXY_IPS ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean),
+);
+app.set('trust proxy', (ip: string) => isLoopbackIp(ip) || extraTrustedProxies.has(ip));
 
 // ==================== 中间件 ====================
 app.use(helmet());
@@ -37,7 +46,7 @@ app.use(
     credentials: true,
   }),
 );
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: MAX_JSON_BODY_BYTES }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 app.use(
@@ -46,9 +55,10 @@ app.use(
   }),
 );
 
-// 全局限流：统一使用 middleware/rateLimit.ts 中的 globalLimiter 实例，
-// 避免出现第二套 limiter 导致后台限流状态页读数与实际生效策略不一致。
-// 登录接口由该 limiter 的 skip 规则排除，单独走 routes/auth.ts 挂载的 loginRateLimiter。
+// 限流：
+// - internalLimiter：本机/内网（Next SSR、内部调用）独立桶，避免服务端渲染被真实用户配额打成 429
+// - globalLimiter：真实客户端按 IP 计数（登录接口与内部请求由 skip 规则排除）
+app.use('/api', internalLimiter);
 app.use('/api', globalLimiter);
 
 // ==================== 静态文件服务 ====================

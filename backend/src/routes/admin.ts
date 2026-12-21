@@ -9,9 +9,11 @@ import { prisma } from '../lib/prisma';
 import { success, fail, paginate } from '../utils/response';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import { validatePasswordPolicy } from '../lib/passwordPolicy';
+import { MAX_DOCUMENT_UPLOAD_BYTES, formatMB } from '../config/limits';
 import {
   globalRateLimitStore,
   loginRateLimitStore,
+  internalRateLimitStore,
   buildLoginRateLimitKey,
   countStoreKeys,
   listStoreKeys,
@@ -21,6 +23,8 @@ import {
   GLOBAL_MAX,
   LOGIN_WINDOW_MS,
   LOGIN_MAX,
+  INTERNAL_WINDOW_MS,
+  INTERNAL_MAX,
 } from '../middleware/rateLimit';
 import logger from '../utils/logger';
 import { sendMailTo } from '../utils/mailer';
@@ -144,7 +148,7 @@ router.post('/news', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][News] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][News] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -163,7 +167,7 @@ router.put('/news/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][News] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][News] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -233,7 +237,7 @@ router.post('/products', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Product] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Product] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -259,7 +263,7 @@ router.put('/products/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Product] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Product] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -388,7 +392,7 @@ router.post('/products/batch', adminOnly, async (req, res, next) => {
     success(res, { ok: true, action, affected });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Product][Batch] Error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -411,7 +415,7 @@ const DOC_ALLOWED_MIME = [
   'application/x-7z-compressed',
 ];
 const DOC_ALLOWED_EXT = ['.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.zip', '.rar', '.7z'];
-const DOC_MAX_SIZE = 50 * 1024 * 1024; // 50MB
+const DOC_MAX_SIZE = MAX_DOCUMENT_UPLOAD_BYTES; // 与 Nginx client_max_body_size、docs 保持一致
 function ensureDocDir(): void {
   if (!fs.existsSync(DOC_UPLOAD_DIR)) fs.mkdirSync(DOC_UPLOAD_DIR, { recursive: true });
 }
@@ -456,7 +460,7 @@ const documentSchema = z.object({
 router.post('/product-documents/upload', adminOnly, docUpload.single('file'), async (req, res, next) => {
   try {
     if (!req.file) {
-      return fail(res, '请选择需要上传的文档', 422);
+      return fail(res, '请选择需要上传的文档', 422, 'VALIDATION_ERROR');
     }
     const relPath = path.relative(process.cwd(), req.file.path).split(path.sep).join('/');
     const url = `/${relPath}`;
@@ -469,8 +473,19 @@ router.post('/product-documents/upload', adminOnly, docUpload.single('file'), as
     });
   } catch (err) {
     if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return fail(
+          res,
+          `上传文件过大，单个文件不能超过 ${formatMB(MAX_DOCUMENT_UPLOAD_BYTES)}`,
+          413,
+          'PAYLOAD_TOO_LARGE',
+        );
+      }
       logger.warn(`[Admin][ProductDoc] Upload multer error - ${err.message}, by ${getOperator(req)}`);
-      return fail(res, `上传失败：${err.message}`, 422);
+      return fail(res, `上传失败：${err.message}`, 422, 'UPLOAD_ERROR');
+    }
+    if (err instanceof Error && err.message.includes('仅支持')) {
+      return fail(res, err.message, 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][ProductDoc] Upload error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -511,7 +526,7 @@ router.post('/product-documents', adminOnly, async (req, res, next) => {
     const item = await prisma.productDocument.create({ data });
     success(res, item, 201);
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     next(err);
   }
 });
@@ -525,7 +540,7 @@ router.put('/product-documents/:id', adminOnly, async (req, res, next) => {
     const item = await prisma.productDocument.update({ where: { id }, data });
     success(res, item);
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     next(err);
   }
 });
@@ -588,7 +603,7 @@ router.post('/solutions', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Solution] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Solution] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -606,7 +621,7 @@ router.put('/solutions/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Solution] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Solution] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -665,7 +680,7 @@ router.post('/jobs', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Job] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Job] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -683,7 +698,7 @@ router.put('/jobs/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Job] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422);
+      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Job] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -735,10 +750,23 @@ router.delete('/messages/:id', adminOnly, async (req, res, next) => {
   }
 });
 
+// 留言状态仅允许 schema 注释中定义的枚举值（pending | read | replied）
+const messageStatusSchema = z.object({
+  status: z.enum(['pending', 'read', 'replied'], {
+    errorMap: () => ({ message: 'status 仅支持 pending | read | replied' }),
+  }),
+});
+
 router.put('/messages/:id/status', adminOnly, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    const { status } = req.body;
+    const parsed = messageStatusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR', {
+        errors: parsed.error.issues.map((i) => i.message),
+      });
+    }
+    const { status } = parsed.data;
     logger.info(`[Admin][Message] Update status attempt - id=${id}, status="${status}", by ${getOperator(req)}`);
     const item = await prisma.message.update({ where: { id }, data: { status } });
     logger.info(`[Admin][Message] Update status success - id=${item.id}, status="${item.status}", by ${getOperator(req)}`);
@@ -759,7 +787,7 @@ router.post('/messages/:id/reply', adminOnly, async (req, res, next) => {
     const id = Number(req.params.id);
     const parsed = messageReplySchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 400, 'MESSAGE_REPLY_INVALID');
+      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR');
     }
     const existing = await prisma.message.findUnique({ where: { id } });
     if (!existing) {
@@ -847,10 +875,23 @@ router.get('/applications', async (req, res, next) => {
   }
 });
 
+// 投递状态仅允许 schema 注释中定义的枚举值（pending | reviewed | accepted | rejected）
+const applicationStatusSchema = z.object({
+  status: z.enum(['pending', 'reviewed', 'accepted', 'rejected'], {
+    errorMap: () => ({ message: 'status 仅支持 pending | reviewed | accepted | rejected' }),
+  }),
+});
+
 router.put('/applications/:id/status', adminOnly, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
-    const { status } = req.body;
+    const parsed = applicationStatusSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR', {
+        errors: parsed.error.issues.map((i) => i.message),
+      });
+    }
+    const { status } = parsed.data;
     logger.info(`[Admin][Application] Update status attempt - id=${id}, status="${status}", by ${getOperator(req)}`);
     const item = await prisma.application.update({ where: { id }, data: { status } });
     logger.info(`[Admin][Application] Update status success - id=${item.id}, status="${item.status}", jobId=${item.jobId}, by ${getOperator(req)}`);
@@ -929,10 +970,10 @@ router.put('/page-configs/:page/:section', adminOnly, async (req, res, next) => 
     if (!parsed.success) {
       return fail(
         res,
+        parsed.error.issues[0]?.message ?? '参数校验失败',
+        422,
         'VALIDATION_ERROR',
-        400,
-        'PAGE_CONFIG_INVALID_CONTENT',
-        { issues: parsed.error.issues.map((i) => i.message) },
+        { errors: parsed.error.issues.map((i) => i.message) },
       );
     }
 
@@ -944,8 +985,8 @@ router.put('/page-configs/:page/:section', adminOnly, async (req, res, next) => 
       return fail(
         res,
         'content 不是合法 JSON 字符串',
-        400,
-        'PAGE_CONFIG_INVALID_JSON',
+        422,
+        'VALIDATION_ERROR',
       );
     }
     // 序列化一次以统一格式（去除多余空格、保持字段顺序），避免前后端 diff 噪音
@@ -1081,7 +1122,7 @@ router.post('/banners', adminOnly, async (req, res, next) => {
   try {
     const parsed = bannerSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 400, 'BANNER_VALIDATION_ERROR');
+      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
     }
     const banner = await prisma.banner.create({ data: parsed.data });
     try {
@@ -1114,7 +1155,7 @@ router.put('/banners/:id', adminOnly, async (req, res, next) => {
     }
     const parsed = bannerSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 400, 'BANNER_VALIDATION_ERROR');
+      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
     }
     const existing = await prisma.banner.findUnique({ where: { id } });
     if (!existing) {
@@ -1205,7 +1246,7 @@ router.post('/friend-links', adminOnly, async (req, res, next) => {
   try {
     const parsed = friendLinkSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 400, 'FRIEND_LINK_VALIDATION_ERROR');
+      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
     }
     const item = await prisma.friendLink.create({ data: parsed.data });
     try {
@@ -1238,7 +1279,7 @@ router.put('/friend-links/:id', adminOnly, async (req, res, next) => {
     }
     const parsed = friendLinkSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 400, 'FRIEND_LINK_VALIDATION_ERROR');
+      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
     }
     const existing = await prisma.friendLink.findUnique({ where: { id } });
     if (!existing) {
@@ -1598,10 +1639,15 @@ router.get('/rate-limit/status', async (req, res) => {
         windowMs: LOGIN_WINDOW_MS,
         max: LOGIN_MAX,
       },
+      internal: {
+        windowMs: INTERNAL_WINDOW_MS,
+        max: INTERNAL_MAX,
+      },
     },
     counts: {
       globalDistinctKeys: countStoreKeys(globalRateLimitStore),
       loginDistinctKeys: countStoreKeys(loginRateLimitStore),
+      internalDistinctKeys: countStoreKeys(internalRateLimitStore),
     },
     client: {
       ip: req.ip ?? null,
@@ -1619,8 +1665,9 @@ router.post('/rate-limit/reset', adminOnly, async (req, res, next) => {
       return fail(
         res,
         '参数错误：' + parsed.error.issues.map((i) => i.message).join('；'),
-        400,
+        422,
         'VALIDATION_ERROR',
+        { errors: parsed.error.issues.map((i) => i.message) },
       );
     }
     const { scope, ip, username } = parsed.data;
@@ -1637,7 +1684,7 @@ router.post('/rate-limit/reset', adminOnly, async (req, res, next) => {
       await loginRateLimitStore.resetAll();
       cleared.push('login_all');
     } else if (scope === 'login_by_ip') {
-      if (!ip) return fail(res, 'login_by_ip 需要提供 ip 参数', 400, 'VALIDATION_ERROR');
+      if (!ip) return fail(res, 'login_by_ip 需要提供 ip 参数', 422, 'VALIDATION_ERROR');
       if (username) {
         // 精确按 "ip + username" 单独清理：共享出口下同事登录计数不受影响
         await loginRateLimitStore.resetKey(buildLoginRateLimitKey(ip, username));
@@ -1661,7 +1708,7 @@ router.post('/rate-limit/reset', adminOnly, async (req, res, next) => {
       await globalRateLimitStore.resetAll();
       cleared.push('global_all');
     } else if (scope === 'global_by_ip') {
-      if (!ip) return fail(res, 'global_by_ip 需要提供 ip 参数', 400, 'VALIDATION_ERROR');
+      if (!ip) return fail(res, 'global_by_ip 需要提供 ip 参数', 422, 'VALIDATION_ERROR');
       await globalRateLimitStore.resetKey(ip);
       cleared.push(`global_by_ip:${ip}`);
     }
@@ -1754,7 +1801,7 @@ router.post('/users', adminOnly, async (req, res, next) => {
   try {
     const parsed = userCreateSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 400, 'USER_CREATE_INVALID');
+      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR');
     }
     const { username, password, role } = parsed.data;
 
@@ -1801,7 +1848,7 @@ router.put('/users/:id/role', adminOnly, async (req, res, next) => {
     const id = Number(req.params.id);
     const parsed = userRoleSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, '角色不合法（仅支持 admin | editor）', 400, 'USER_ROLE_INVALID');
+      return fail(res, '角色不合法（仅支持 admin | editor）', 422, 'VALIDATION_ERROR');
     }
     const target = await prisma.user.findUnique({ where: { id } });
     if (!target) return fail(res, '用户不存在', 404, 'USER_NOT_FOUND');
@@ -1850,7 +1897,7 @@ router.put('/users/:id/password', adminOnly, async (req, res, next) => {
     const id = Number(req.params.id);
     const parsed = userPasswordSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, '密码不能为空', 400, 'USER_PASSWORD_INVALID');
+      return fail(res, '密码不能为空', 422, 'VALIDATION_ERROR');
     }
     const target = await prisma.user.findUnique({ where: { id } });
     if (!target) return fail(res, '用户不存在', 404, 'USER_NOT_FOUND');
@@ -1894,7 +1941,7 @@ router.put('/users/:id/disabled', adminOnly, async (req, res, next) => {
     const id = Number(req.params.id);
     const parsed = userDisabledSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, 'disabled 需为布尔值', 400, 'USER_DISABLED_INVALID');
+      return fail(res, 'disabled 需为布尔值', 422, 'VALIDATION_ERROR');
     }
     const target = await prisma.user.findUnique({ where: { id } });
     if (!target) return fail(res, '用户不存在', 404, 'USER_NOT_FOUND');

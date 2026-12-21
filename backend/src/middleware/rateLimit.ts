@@ -3,11 +3,16 @@ import type { Request, Response, NextFunction } from 'express';
 import logger from '../utils/logger';
 
 /**
- * 登录限流分层策略（与 app.ts 中解释一致，抽出单独文件以避免 app → auth → app 的循环依赖）：
- *   A) globalLimiter   — 全局 /api 限流：排除登录接口、内网 IP 跳过、阈值 15min/600
- *   B) loginRateLimiter — 登录专属限流：维度=IP+用户名、阈值 15min/120
+ * 限流分层策略（三个独立 store，互不共享计数）：
+ *   I) internalLimiter   — 内部请求（SSR/本机/内网反代）专属桶，阈值 15min/RATE_LIMIT_INTERNAL_MAX
+ *   A) globalLimiter     — 真实客户端全局限流：排除登录接口与内部请求，阈值 15min/RATE_LIMIT_MAX
+ *   B) loginRateLimiter  — 登录专属限流：维度=IP+用户名、阈值 15min/LOGIN_RATE_LIMIT_MAX
  *
- * 两个 limiter 都 export，供：
+ * 内部请求判定基于 req.ip；配合 app.ts 的 trust proxy 白名单，
+ * 只有经可信反代（Nginx）追加的 X-Forwarded-For 才会被视为客户端 IP，
+ * 直连客户端无法伪造内网地址绕过限流。
+ *
+ * 三个 limiter 都 export，供：
  *   - app.ts 注册中间件
  *   - routes/auth.ts 登录成功时执行 store.resetKey(ip+user) 重置当前用户计数
  *   - routes/admin.ts 管理员接口清理/解禁限流记录
@@ -18,33 +23,72 @@ export function secondsUntil(ms: number | undefined): number {
   return Math.max(0, Math.ceil(ms / 1000));
 }
 
+/**
+ * 是否为本机/内网地址（含 Docker 网桥与常见私有网段）。
+ * 用途：
+ *   ① 内部请求分桶（SSR 不占用真实用户配额）
+ *   ② app.ts 的 trust proxy 判断：只有来自本机/内网反代的对端才信任 X-Forwarded-For
+ * 说明：真实客户端经 Nginx 转发后 req.ip 为其公网 IP，不会落入该集合，
+ *      因此直连客户端无法通过伪造 X-Forwarded-For 冒充内网来源。
+ */
 export function isLoopbackIp(ip: string | undefined): boolean {
   if (!ip) return false;
-  return (
-    ip === '127.0.0.1' ||
-    ip === '::1' ||
-    ip === '::ffff:127.0.0.1' ||
-    ip.startsWith('192.168.') ||
-    ip.startsWith('10.') ||
-    ip.startsWith('172.16.') ||
-    ip.startsWith('172.17.') ||
-    ip.startsWith('172.18.') ||
-    ip.startsWith('172.19.') ||
-    ip.startsWith('172.2') ||
-    ip.startsWith('172.30.') ||
-    ip.startsWith('172.31.')
-  );
+  if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') return true;
+  if (ip.startsWith('10.') || ip.startsWith('192.168.')) return true;
+  // 172.16.0.0/12：只认第二段 16–31，避免把公网 172.2.x.x 误判为内网而弱化限流
+  const m = /^172\.(\d{1,3})\./.exec(ip);
+  if (m) {
+    const second = Number(m[1]);
+    return second >= 16 && second <= 31;
+  }
+  return false;
 }
 
 export const GLOBAL_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS ?? 15 * 60 * 1000);
 export const GLOBAL_MAX = Number(process.env.RATE_LIMIT_MAX ?? 600);
 export const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 export const LOGIN_MAX = Number(process.env.LOGIN_RATE_LIMIT_MAX ?? 120);
+// 内部请求（SSR）通常一次页面渲染会产生多次 API 调用，阈值放宽一个数量级，
+// 但仍保留上限，避免内部调用进入死循环时打垮后端。
+export const INTERNAL_WINDOW_MS = GLOBAL_WINDOW_MS;
+export const INTERNAL_MAX = Number(process.env.RATE_LIMIT_INTERNAL_MAX ?? 6000);
 
 // express-rate-limit v7 的中间件不再暴露 store 属性，这里显式创建并导出，
 // 供后台状态页统计命中量、按 key 清理限流记录（否则读到的永远是 undefined）。
 export const globalRateLimitStore = new MemoryStore();
 export const loginRateLimitStore = new MemoryStore();
+export const internalRateLimitStore = new MemoryStore();
+
+// ---------- (I) 内部请求专属限流：只对 SSR/本机/内网来源生效 ----------
+export const internalLimiter = rateLimit({
+  store: internalRateLimitStore,
+  windowMs: INTERNAL_WINDOW_MS,
+  limit: INTERNAL_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  // 真实客户端不进入该桶，交给 globalLimiter 按客户端 IP 计数
+  skip: (req: Request) => !isLoopbackIp(req.ip),
+  handler: (req: Request, res: Response, _next: NextFunction, optionsUsed) => {
+    const rl = (req as any).rateLimit;
+    const resetMs = rl?.resetTime?.getTime?.()
+      ? rl.resetTime.getTime() - Date.now()
+      : INTERNAL_WINDOW_MS;
+    logger.warn(
+      `[RATE-LIMIT:INTERNAL] hit ip=${req.ip} url=${req.originalUrl} ` +
+      `used=${rl?.used ?? '?'} retryAfter=${secondsUntil(resetMs)}s`,
+    );
+    res.status(optionsUsed.statusCode).json({
+      code: 'RATE_LIMIT_EXCEEDED',
+      message: '内部请求过于频繁，请稍后再试',
+      details: {
+        limitType: 'internal' as const,
+        windowMinutes: Math.round(INTERNAL_WINDOW_MS / 60000),
+        retryAfterSeconds: secondsUntil(resetMs),
+        maxPerWindow: INTERNAL_MAX,
+      },
+    });
+  },
+});
 
 // ---------- (A) 全局限流：对除登录接口外的所有 /api/* 生效 ----------
 export const globalLimiter = rateLimit({
@@ -57,7 +101,7 @@ export const globalLimiter = rateLimit({
     // ① 登录接口走 authLimiter，排除全局，避免两层叠加"正常登录也被 429"
     //    注意：globalLimiter 挂载在 '/api' 上，req.path 已去掉前缀，必须用 originalUrl 判断
     if (req.originalUrl.split('?')[0] === '/api/auth/login') return true;
-    // ② 本机/内网 IP：默认跳过全局（仅限登录专属才限流），避免开发/运维调试被误伤
+    // ② 本机/内网来源（SSR、内部调用）：走 internalLimiter 专属桶，不占用真实用户配额
     if (isLoopbackIp(req.ip)) return true;
     return false;
   },

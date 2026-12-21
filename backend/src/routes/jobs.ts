@@ -34,7 +34,8 @@ router.get('/:id', async (req, res, next) => {
       throw err;
     }
     const job = await prisma.job.findUnique({ where: { id } });
-    if (!job) {
+    // 已关闭职位对外一律按不存在处理，避免继续投递/抓取
+    if (!job || job.status !== 'open') {
       const err: AppError = new Error('职位不存在');
       err.statusCode = 404;
       throw err;

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { prisma } from '../lib/prisma';
 import { success, fail } from '../utils/response';
 import { authMiddleware, adminOnly } from '../middleware/auth';
+import { MAX_IMAGE_UPLOAD_BYTES, formatMB } from '../config/limits';
 import logger from '../utils/logger';
 
 const router = Router();
@@ -19,7 +20,7 @@ const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads');
 const LOGO_DIR = path.join(UPLOAD_DIR, 'logos');
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/svg+xml', 'image/webp', 'image/gif'];
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.svg', '.webp', '.gif'];
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB — 支持高分辨率 Logo（如 1920x1920 用于多场景适配）
+const MAX_FILE_SIZE = MAX_IMAGE_UPLOAD_BYTES; // 支持高分辨率 Logo（如 1920x1920 用于多场景适配）
 
 if (!fs.existsSync(LOGO_DIR)) {
   fs.mkdirSync(LOGO_DIR, { recursive: true });
@@ -162,7 +163,7 @@ adminRouter.post('/upload', adminOnly, upload.single('file'), async (req, res, n
   try {
     if (!req.file) {
       logger.warn(`[Admin][Logo] Upload failed - no file, by ${operator}`);
-      return fail(res, '请选择要上传的 logo 文件', 400);
+      return fail(res, '请选择要上传的 logo 文件', 422, 'VALIDATION_ERROR');
     }
 
     const originalName = req.file.originalname;
@@ -211,14 +212,14 @@ adminRouter.post('/upload', adminOnly, upload.single('file'), async (req, res, n
     if (err instanceof multer.MulterError) {
       if (err.code === 'LIMIT_FILE_SIZE') {
         logger.warn(`[Admin][Logo] Upload failed - file too large, by ${operator}`);
-        return fail(res, '文件大小不能超过 5MB', 400);
+        return fail(res, `文件大小不能超过 ${formatMB(MAX_FILE_SIZE)}`, 413, 'PAYLOAD_TOO_LARGE');
       }
       logger.warn(`[Admin][Logo] Upload multer error - ${err.message}, by ${operator}`);
-      return fail(res, err.message, 400);
+      return fail(res, err.message, 400, 'UPLOAD_ERROR');
     }
     if (err instanceof Error && err.message.includes('仅支持')) {
       logger.warn(`[Admin][Logo] Upload failed - invalid type, by ${operator}`);
-      return fail(res, err.message, 400);
+      return fail(res, err.message, 422, 'VALIDATION_ERROR');
     }
     logger.error(`[Admin][Logo] Upload error - ${err instanceof Error ? err.message : String(err)}, by ${operator}`);
     next(err);

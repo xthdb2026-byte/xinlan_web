@@ -394,7 +394,14 @@ docker compose exec frontend sh
 | `PORT` | 否 | `3001` | 后端服务监听端口 |
 | `FRONTEND_URL` | 是 | `http://localhost:3000` | 前端访问地址，用于 CORS 白名单和 Cookie 跨域配置 |
 | `RATE_LIMIT_WINDOW_MS` | 否 | `900000` | 限流时间窗口（毫秒，默认 15 分钟） |
-| `RATE_LIMIT_MAX` | 否 | `100` | 单 IP 在时间窗口内最大请求数 |
+| `RATE_LIMIT_MAX` | 否 | `100` | 真实客户端单 IP 在时间窗口内最大请求数 |
+| `RATE_LIMIT_INTERNAL_MAX` | 否 | `6000` | 内部请求（Next SSR / 本机 / 内网）独立限流桶，不占用真实用户配额 |
+| `TRUST_PROXY_IPS` | 否 | - | 额外可信反向代理 IP（逗号分隔）。Nginx 与后端跨主机部署时必填，否则所有用户会被识别为代理 IP |
+
+> **真实 IP 与限流**：后端只信任来自本机/内网反向代理的 `X-Forwarded-For`。
+> Nginx 建议使用 `proxy_set_header X-Forwarded-For $remote_addr;` 覆盖客户端自带值（见 `deploy/nginx.conf.example`）；
+> 若前置了 CDN/SLB，需改用 real_ip 模块或把其回源 IP 加入 `TRUST_PROXY_IPS`。
+> Next.js SSR 的内部请求走独立的内部限流桶，不会与真实用户争抢配额。
 
 ### 前端环境变量
 
@@ -647,11 +654,16 @@ docker compose exec backend npx tsx prisma/seed.ts
 # 如需修改密码，登录后台后在用户管理中修改
 ```
 
-### Q4：图片上传失败（413 Request Entity Too Large）
+### Q4：上传失败（413 Request Entity Too Large）
 
-**原因**：Nginx 默认上传限制为 1MB。
+**原因**：Nginx 的 `client_max_body_size` 小于后端实际允许的上传大小。
 
-**解决**：nginx.conf.example 已配置 `client_max_body_size 10m`，确认已应用：
+**统一口径**（唯一事实来源 `backend/src/config/limits.ts`）：
+- 图片上传（媒体库 / Logo）：5MB
+- 产品资料文档（pdf/doc/zip 等）：50MB
+- JSON 请求体：10MB
+
+**解决**：将 Nginx 的 `client_max_body_size` 设为 **50m**（≥ 后端文档上限），确认已应用：
 
 ```bash
 # 检查 Nginx 配置
@@ -659,8 +671,12 @@ sudo nginx -t
 sudo nginx -s reload
 
 # 或在 Nginx 配置的 server 块中添加
-# client_max_body_size 10m;
+# client_max_body_size 50m;
 ```
+
+> **生产需人工同步**：仓库中的 `deploy/nginx.conf.example` 只是模板，不会自动生效。
+> 已部署服务器（含 Docker 内独立 Nginx、阿里云 SLB/WAF）必须人工把
+> `client_max_body_size` 调整为 `50m` 并 reload；SLB/WAF 还有各自的上传大小限制，需一并在控制台确认。
 
 ### Q5：数据库文件丢失（Docker）
 

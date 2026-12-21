@@ -565,11 +565,12 @@ sudo find / -type f -size +500M 2>/dev/null   # 找大文件
 
 ### Q5：上传图片失败（413 Request Entity Too Large）
 
-Nginx 默认上传上限 1 MB，编辑配置加大：
+Nginx 默认上传上限 1 MB，后端图片上限 5MB、产品文档上限 50MB（`backend/src/config/limits.ts`）。
+编辑配置与后端最大上限对齐：
 ```nginx
-client_max_body_size 20M;
+client_max_body_size 50m;
 ```
-重载 `sudo nginx -s reload`。
+重载 `sudo nginx -s reload`。若使用阿里云 SLB/WAF，还需在控制台同步调大上传限制。
 
 ### Q6：HTTPS 证书过期
 

@@ -36,7 +36,8 @@ router.get('/:slug', async (req, res, next) => {
   try {
     const { slug } = req.params;
     const solution = await prisma.solution.findUnique({ where: { slug } });
-    if (!solution) {
+    // 下线方案对外一律按不存在处理
+    if (!solution || solution.status !== 'active') {
       const err: AppError = new Error('解决方案不存在');
       err.statusCode = 404;
       throw err;
