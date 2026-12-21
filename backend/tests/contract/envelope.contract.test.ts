@@ -99,7 +99,11 @@ describe('响应信封契约', () => {
       .send({ title: '缺字段' });
 
     expect(res.status).toBe(422);
-    expect(Object.keys(res.body).sort()).toEqual(['code', 'message']);
+    expect(Object.keys(res.body).sort()).toEqual(['code', 'details', 'message']);
     expect(res.body.code).toBe('VALIDATION_ERROR');
+    const details = res.body.details as { errors: unknown[] };
+    expect(Object.keys(details)).toEqual(['errors']);
+    expect(Array.isArray(details.errors)).toBe(true);
+    expect(details.errors.every((item) => typeof item === 'string')).toBe(true);
   });
 });

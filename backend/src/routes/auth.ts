@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { authenticator } from 'otplib';
 import QRCode from 'qrcode';
 import { prisma } from '../lib/prisma';
-import { success, fail } from '../utils/response';
+import { success, fail, failZod } from '../utils/response';
 import { signToken, authMiddleware } from '../middleware/auth';
 import { loginRateLimiter, buildLoginRateLimitKey } from '../middleware/rateLimit';
 import logger from '../utils/logger';
@@ -48,7 +48,6 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
   try {
     const parseResult = loginSchema.safeParse(req.body);
     if (!parseResult.success) {
-      const first = parseResult.error.errors[0]?.message ?? '参数校验失败';
       await writeLoginLog({
         username: (req.body?.username as string) ?? '',
         success: false,
@@ -57,7 +56,7 @@ router.post('/login', loginRateLimiter, async (req, res, next) => {
         userAgent,
       });
       await constantTimeJitter();
-      return fail(res, first, 422, 'VALIDATION_ERROR');
+      return failZod(res, parseResult.error);
     }
     const { username, password, totpCode } = parseResult.data;
 
@@ -283,7 +282,7 @@ router.post('/2fa/verify', authMiddleware, async (req, res) => {
     await prisma.user.update({ where: { id: user.id }, data: { twoFactorEnabled: true } });
     success(res, { ok: true, twoFactorEnabled: true });
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+    if (err instanceof z.ZodError) return failZod(res, err);
     logger.error(`[2FA] verify failed: ${err instanceof Error ? err.message : String(err)}`);
     fail(res, '2FA 验证失败', 500, 'SERVER_ERROR');
   }
@@ -308,7 +307,7 @@ router.post('/2fa/disable', authMiddleware, async (req, res) => {
     await prisma.user.update({ where: { id: user.id }, data: { twoFactorEnabled: false, twoFactorSecret: null } });
     success(res, { ok: true, twoFactorEnabled: false });
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+    if (err instanceof z.ZodError) return failZod(res, err);
     logger.error(`[2FA] disable failed: ${err instanceof Error ? err.message : String(err)}`);
     fail(res, '2FA 关闭失败', 500, 'SERVER_ERROR');
   }
@@ -329,16 +328,16 @@ router.patch('/user/password', authMiddleware, async (req, res) => {
     if (!pwOk) return fail(res, '当前密码错误', 401, 'INVALID_CREDENTIALS');
     // 不得与旧密码相同
     if (body.oldPassword === body.newPassword) {
-      return fail(res, '新密码不能与旧密码相同', 422, 'WEAK_PASSWORD', { errors: ['新密码不能与旧密码相同'] });
+      return fail(res, '新密码不能与旧密码相同', 422, 'WEAK_PASSWORD', { details: { errors: ['新密码不能与旧密码相同'] } });
     }
     // 强密码策略
     const policy = validatePasswordPolicy(body.newPassword, user.username);
-    if (!policy.ok) return fail(res, `新密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { errors: policy.errors, score: policy.score, warnings: policy.warnings });
+    if (!policy.ok) return fail(res, `新密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { details: { errors: policy.errors }, score: policy.score, warnings: policy.warnings });
     const hashed = await bcrypt.hash(body.newPassword, 12);
     await prisma.user.update({ where: { id: user.id }, data: { password: hashed } });
     success(res, { ok: true, score: policy.score, warnings: policy.warnings });
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+    if (err instanceof z.ZodError) return failZod(res, err);
     logger.error(`[Auth] Change own password error: ${err instanceof Error ? err.message : String(err)}`);
     fail(res, '修改密码失败', 500, 'SERVER_ERROR');
   }
@@ -356,16 +355,16 @@ router.post('/password/change', authMiddleware, async (req, res) => {
     const pwOk = await bcrypt.compare(body.currentPassword, user.password);
     if (!pwOk) return fail(res, '当前密码错误', 401, 'INVALID_CREDENTIALS');
     if (body.currentPassword === body.newPassword) {
-      return fail(res, '新密码不能与旧密码相同', 422, 'WEAK_PASSWORD', { errors: ['新密码不能与旧密码相同'] });
+      return fail(res, '新密码不能与旧密码相同', 422, 'WEAK_PASSWORD', { details: { errors: ['新密码不能与旧密码相同'] } });
     }
     // 强密码策略
     const policy = validatePasswordPolicy(body.newPassword, user.username);
-    if (!policy.ok) return fail(res, `新密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { errors: policy.errors, score: policy.score, warnings: policy.warnings });
+    if (!policy.ok) return fail(res, `新密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { details: { errors: policy.errors }, score: policy.score, warnings: policy.warnings });
     const hashed = await bcrypt.hash(body.newPassword, 12);
     await prisma.user.update({ where: { id: user.id }, data: { password: hashed } });
     success(res, { ok: true, score: policy.score, warnings: policy.warnings });
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+    if (err instanceof z.ZodError) return failZod(res, err);
     logger.error(`[Auth] password/change failed: ${err instanceof Error ? err.message : String(err)}`);
     fail(res, '修改密码失败', 500, 'SERVER_ERROR');
   }

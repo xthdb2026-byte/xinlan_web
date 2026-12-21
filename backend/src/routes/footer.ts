@@ -1,7 +1,7 @@
 import { Router, Request } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { success, fail } from '../utils/response';
+import { success, fail, failZod } from '../utils/response';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import logger from '../utils/logger';
 
@@ -143,7 +143,7 @@ adminRouter.put('/contact', adminOnly, async (req, res, next) => {
     success(res, normalizeContact(contact), 200);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
+      return failZod(res, err, '参数错误：' + err.errors.map((i) => i.message).join('；'));
     }
     logger.error(`[Admin][Footer] update contact - ${err instanceof Error ? err.message : String(err)}`);
     next(err);
@@ -183,7 +183,7 @@ adminRouter.post('/links', adminOnly, async (req, res, next) => {
     success(res, row, 201);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
+      return failZod(res, err, '参数错误：' + err.errors.map((i) => i.message).join('；'));
     }
     next(err);
   }
@@ -204,7 +204,7 @@ adminRouter.put('/links/:id', adminOnly, async (req, res, next) => {
     success(res, row);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, '参数错误：' + err.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
+      return failZod(res, err, '参数错误：' + err.errors.map((i) => i.message).join('；'));
     }
     next(err);
   }

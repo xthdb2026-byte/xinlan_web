@@ -6,7 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
-import { success, fail, paginate } from '../utils/response';
+import { success, fail, failZod, paginate } from '../utils/response';
 import { authMiddleware, adminOnly } from '../middleware/auth';
 import { validatePasswordPolicy } from '../lib/passwordPolicy';
 import { MAX_DOCUMENT_UPLOAD_BYTES, formatMB } from '../config/limits';
@@ -148,7 +148,7 @@ router.post('/news', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][News] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][News] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -167,7 +167,7 @@ router.put('/news/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][News] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][News] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -237,7 +237,7 @@ router.post('/products', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Product] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][Product] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -263,7 +263,7 @@ router.put('/products/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Product] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][Product] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -392,7 +392,7 @@ router.post('/products/batch', adminOnly, async (req, res, next) => {
     success(res, { ok: true, action, affected });
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][Product][Batch] Error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -526,7 +526,7 @@ router.post('/product-documents', adminOnly, async (req, res, next) => {
     const item = await prisma.productDocument.create({ data });
     success(res, item, 201);
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+    if (err instanceof z.ZodError) return failZod(res, err);
     next(err);
   }
 });
@@ -540,7 +540,7 @@ router.put('/product-documents/:id', adminOnly, async (req, res, next) => {
     const item = await prisma.productDocument.update({ where: { id }, data });
     success(res, item);
   } catch (err) {
-    if (err instanceof z.ZodError) return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+    if (err instanceof z.ZodError) return failZod(res, err);
     next(err);
   }
 });
@@ -603,7 +603,7 @@ router.post('/solutions', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Solution] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][Solution] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -621,7 +621,7 @@ router.put('/solutions/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Solution] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][Solution] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -680,7 +680,7 @@ router.post('/jobs', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Job] Create validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][Job] Create error - ${err instanceof Error ? err.message : String(err)}, by ${getOperator(req)}`);
     next(err);
@@ -698,7 +698,7 @@ router.put('/jobs/:id', adminOnly, async (req, res, next) => {
   } catch (err) {
     if (err instanceof z.ZodError) {
       logger.warn(`[Admin][Job] Update validation failed - ${err.errors[0]?.message}, by ${getOperator(req)}`);
-      return fail(res, err.errors[0]?.message ?? '参数错误', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     logger.error(`[Admin][Job] Update error - ${err instanceof Error ? err.message : String(err)}, id=${req.params.id}, by ${getOperator(req)}`);
     next(err);
@@ -762,9 +762,7 @@ router.put('/messages/:id/status', adminOnly, async (req, res, next) => {
     const id = Number(req.params.id);
     const parsed = messageStatusSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR', {
-        errors: parsed.error.issues.map((i) => i.message),
-      });
+      return failZod(res, parsed.error);
     }
     const { status } = parsed.data;
     logger.info(`[Admin][Message] Update status attempt - id=${id}, status="${status}", by ${getOperator(req)}`);
@@ -787,7 +785,7 @@ router.post('/messages/:id/reply', adminOnly, async (req, res, next) => {
     const id = Number(req.params.id);
     const parsed = messageReplySchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR');
+      return failZod(res, parsed.error);
     }
     const existing = await prisma.message.findUnique({ where: { id } });
     if (!existing) {
@@ -887,9 +885,7 @@ router.put('/applications/:id/status', adminOnly, async (req, res, next) => {
     const id = Number(req.params.id);
     const parsed = applicationStatusSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR', {
-        errors: parsed.error.issues.map((i) => i.message),
-      });
+      return failZod(res, parsed.error);
     }
     const { status } = parsed.data;
     logger.info(`[Admin][Application] Update status attempt - id=${id}, status="${status}", by ${getOperator(req)}`);
@@ -968,13 +964,7 @@ router.put('/page-configs/:page/:section', adminOnly, async (req, res, next) => 
     const { page, section } = req.params;
     const parsed = pageConfigUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(
-        res,
-        parsed.error.issues[0]?.message ?? '参数校验失败',
-        422,
-        'VALIDATION_ERROR',
-        { errors: parsed.error.issues.map((i) => i.message) },
-      );
+      return failZod(res, parsed.error);
     }
 
     // 后端兜底校验：content 必须能被 JSON.parse，否则写入后前端会落到 seed 兜底，无法发现配置错误。
@@ -1122,7 +1112,7 @@ router.post('/banners', adminOnly, async (req, res, next) => {
   try {
     const parsed = bannerSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
+      return failZod(res, parsed.error, parsed.error.issues.map((i) => i.message).join('；'));
     }
     const banner = await prisma.banner.create({ data: parsed.data });
     try {
@@ -1155,7 +1145,7 @@ router.put('/banners/:id', adminOnly, async (req, res, next) => {
     }
     const parsed = bannerSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
+      return failZod(res, parsed.error, parsed.error.issues.map((i) => i.message).join('；'));
     }
     const existing = await prisma.banner.findUnique({ where: { id } });
     if (!existing) {
@@ -1246,7 +1236,7 @@ router.post('/friend-links', adminOnly, async (req, res, next) => {
   try {
     const parsed = friendLinkSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
+      return failZod(res, parsed.error, parsed.error.issues.map((i) => i.message).join('；'));
     }
     const item = await prisma.friendLink.create({ data: parsed.data });
     try {
@@ -1279,7 +1269,7 @@ router.put('/friend-links/:id', adminOnly, async (req, res, next) => {
     }
     const parsed = friendLinkSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues.map((i) => i.message).join('；'), 422, 'VALIDATION_ERROR');
+      return failZod(res, parsed.error, parsed.error.issues.map((i) => i.message).join('；'));
     }
     const existing = await prisma.friendLink.findUnique({ where: { id } });
     if (!existing) {
@@ -1662,12 +1652,10 @@ router.post('/rate-limit/reset', adminOnly, async (req, res, next) => {
   try {
     const parsed = rateLimitResetSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
-      return fail(
+      return failZod(
         res,
+        parsed.error,
         '参数错误：' + parsed.error.issues.map((i) => i.message).join('；'),
-        422,
-        'VALIDATION_ERROR',
-        { errors: parsed.error.issues.map((i) => i.message) },
       );
     }
     const { scope, ip, username } = parsed.data;
@@ -1801,13 +1789,13 @@ router.post('/users', adminOnly, async (req, res, next) => {
   try {
     const parsed = userCreateSchema.safeParse(req.body);
     if (!parsed.success) {
-      return fail(res, parsed.error.issues[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR');
+      return failZod(res, parsed.error);
     }
     const { username, password, role } = parsed.data;
 
     const policy = validatePasswordPolicy(password, username);
     if (!policy.ok) {
-      return fail(res, `密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { errors: policy.errors });
+      return fail(res, `密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { details: { errors: policy.errors } });
     }
 
     const exists = await prisma.user.findUnique({ where: { username } });
@@ -1904,7 +1892,7 @@ router.put('/users/:id/password', adminOnly, async (req, res, next) => {
 
     const policy = validatePasswordPolicy(parsed.data.password, target.username);
     if (!policy.ok) {
-      return fail(res, `密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { errors: policy.errors });
+      return fail(res, `密码不符合复杂度要求：${policy.errors.join('；')}`, 422, 'WEAK_PASSWORD', { details: { errors: policy.errors } });
     }
 
     const hashed = await bcrypt.hash(parsed.data.password, 12);

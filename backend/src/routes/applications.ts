@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma';
-import { success, fail } from '../utils/response';
+import { success, fail, failZod } from '../utils/response';
 import { sendAdminNotification } from '../utils/mailer';
 
 const router = Router();
@@ -66,7 +66,7 @@ router.post('/', async (req, res, next) => {
     success(res, { id: application.id }, 201);
   } catch (err) {
     if (err instanceof z.ZodError) {
-      return fail(res, err.errors[0]?.message ?? '参数校验失败', 422, 'VALIDATION_ERROR');
+      return failZod(res, err);
     }
     next(err);
   }
