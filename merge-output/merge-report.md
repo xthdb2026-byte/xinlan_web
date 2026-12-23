@@ -152,3 +152,49 @@ cd ../.. && SITE_URL=http://127.0.0.1:3000 API_URL=http://127.0.0.1:3001 ./test/
 # 6. 导出
 git diff --binary 481df28 HEAD > /home/trae/merge/merged.patch
 ```
+
+## 10. 推送 origin/main 的尝试与结果（2026-12-23 21:1x CST）
+
+沙箱在验收后重置，`/workspace/xinlan_web-merge` 与提交 `04ce642` 已不存在（`/home/trae/merge/*` 与工作区内的 `merge-output/` 副本仍在）。为完成推送，按以下方式原样重建：
+
+1. 重新克隆仓库，检出基线 `481df28`，新建 `integration/p0-p4`。
+2. `git apply /home/trae/merge/merged.patch`（该补丁即上一轮人工解决 nginx 冲突后的最终结果），提交为 **`586b2314cee42b1d7fc7e7fd017394675c830bc8`**（提交信息与 `04ce642` 相同）。
+3. 一致性校验：重建后的 `git diff 481df28 HEAD` 与 `merged.patch` 的 SHA-256 完全相同（`a5f45345384a1f9a58292894b2c33c9dc82e8f8f0306f283541e9b30891ba398`），即推送内容与已验收内容逐字节一致。
+
+远程状态与预检：
+
+- `git fetch origin main` 成功；`git ls-remote origin main` → `481df281d2504f52b3e01fdc1e0ba368a9ebed77	refs/heads/main`，远程 main **仍在基线**，未前进，因此无需 rebase。
+- `git rev-list --left-right --count origin/main...HEAD` → `0	1`（仅领先 1 个提交，可快进）。
+- 推送前重跑全部检查（重建克隆上）：后端 lint `0 error / 8 warning`、`25 suites / 119 tests` 全过、`tsc` build 通过；前端 `next lint` 无告警、`tsc --noEmit` 通过、`23 suites / 260 tests` 全过、`next build` 30/30 静态页通过。
+
+推送结果：**失败（未推送成功），原因：沙箱内无 GitHub 写凭证**。
+
+```text
+$ GIT_TERMINAL_PROMPT=0 git push origin HEAD:main
+致命错误：could not read Username for 'https://github.com': terminal prompts disabled
+退出码 128（--dry-run 同样报此错）
+```
+
+已核查的凭证来源均为空：无 `credential.helper`（system/global/local 均未配置）、无 `~/.git-credentials`、无 `~/.ssh` 密钥、`gh auth status` 为未登录、`/run/shared/git/config` 不存在。按「不绕过权限拒绝」的要求，**未尝试** force push、未修改远程、未向仓库写入任何凭证。
+
+当前本地状态：仓库 `/workspace/xinlan_web-merge`，分支 `integration/p0-p4`，HEAD `586b231`，工作区干净，远程 main 仍为 `481df28`，二者仍可快进合并。
+
+凭证就绪后的推送命令（任选其一）：
+
+```bash
+# 方案 A：gh 登录后使用 GitHub CLI 的凭证助手
+gh auth login && gh auth setup-git
+cd /workspace/xinlan_web-merge && git push origin HEAD:main
+
+# 方案 B：使用具备 repo 写权限的 PAT（避免写入 shell 历史/配置文件）
+cd /workspace/xinlan_web-merge && git -c credential.helper='!f() { echo username=x-access-token; echo password="$GH_TOKEN"; }; f' push origin HEAD:main
+```
+
+推送成功后可用以下命令核对：
+
+```bash
+git ls-remote origin main                 # 应等于本地 HEAD
+git rev-parse HEAD                        # 586b2314cee42b1d7fc7e7fd017394675c830bc8
+git fetch origin main && git rev-list --left-right --count origin/main...HEAD   # 0	0
+```
+
